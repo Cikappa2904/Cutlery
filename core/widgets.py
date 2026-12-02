@@ -131,7 +131,12 @@ class FileListField(QWidget):
         header.setSectionResizeMode(self.COL_NAME, QHeaderView.Interactive)
         header.setSectionResizeMode(self.COL_SIZE, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(self.COL_NOTE, QHeaderView.ResizeToContents)
-        header.setStretchLastSection(True)
+        # Full paths, never cut with "...": a horizontal scroll bar appears when they are long.
+        header.setSectionResizeMode(self.COL_FOLDER, QHeaderView.ResizeToContents)
+        header.setStretchLastSection(False)
+        self.tree.setTextElideMode(Qt.ElideNone)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.tree.setHorizontalScrollMode(QTreeWidget.ScrollPerPixel)
         self.tree.setColumnWidth(self.COL_NAME, 260)
         self.tree.setMinimumHeight(180)
         self.tree.itemChanged.connect(self.update_summary)
