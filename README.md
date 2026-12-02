@@ -1,0 +1,39 @@
+# Cutlery
+
+A Swiss army knife for Adobe Premiere Pro editing: small tools for repetitive
+tasks and common Premiere problems. Runs on Windows and macOS.
+
+## Run it
+
+```
+python -m venv .venv
+.venv\Scripts\activate          (macOS: source .venv/bin/activate)
+pip install -r requirements.txt
+python main.py
+```
+
+## Project layout
+
+```
+main.py            main window
+core/              shared pieces (tool base class, loader, worker, settings, translations)
+tools/             one file per tool, loaded automatically
+locales/           app translations (en.json, it.json)
+```
+
+## Add a tool
+
+1. Create `tools/my_tool.py` with a class that extends `core.base_tool.Tool`
+   (see the example at the top of `core/base_tool.py`).
+2. Give it an `id`, its texts in `TEXT`, its `options` and a `run(values, ctx)` method.
+3. Restart the app: the tool appears in the list.
+
+Inside `run`, use `ctx.log(...)` instead of `print`, `ctx.progress(n, total)` for
+the progress bar, stop when `ctx.cancelled` is True, and change nothing when
+`ctx.dry_run` is True (Preview).
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `strip_c2pa` | Removes Content Credentials (C2PA) from PNG files without recompressing them |
