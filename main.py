@@ -6,7 +6,9 @@ Window layout: tool list on the left, the selected tool's options on the
 right, progress and status at the bottom. Log and Preview live in the "..."
 menu so the main view stays clean.
 """
+import os
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QLocale, Qt
 from PySide6.QtGui import QAction, QActionGroup
@@ -307,6 +309,15 @@ def main():
     i18n.set_language(settings.get("language", default_language))
 
     tools, errors = load_tools()
+
+    # Build check: CUTLERY_SELFTEST=<file> writes the loaded tools there and exits.
+    selftest = os.environ.get("CUTLERY_SELFTEST")
+    if selftest:
+        Path(selftest).write_text(
+            "tools: " + ", ".join(t.id for t in tools) + "\nerrors: " + str(len(errors)) + "\n"
+            + "\n".join(errors) + f"\nlanguage test: {tr('btn.run')}\n", encoding="utf-8")
+        sys.exit(0)
+
     window = MainWindow(tools, settings, errors)
     window.show()
     sys.exit(app.exec())
