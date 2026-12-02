@@ -57,7 +57,7 @@ class ProjectCollector(Tool):
 
     TEXT = {
         "en": {
-            "collect.name": "Collect project",
+            "collect.name": "Project Manager",
             "collect.description": (
                 "Copies a project and all its media into one folder, without changing "
                 "anything inside the project. The original is never touched."
@@ -92,7 +92,7 @@ class ProjectCollector(Tool):
             "collect.report_source": "Project: {project}",
         },
         "it": {
-            "collect.name": "Raccogli progetto",
+            "collect.name": "Project Manager",
             "collect.description": (
                 "Copia un progetto e tutti i suoi media in un'unica cartella, senza modificare "
                 "nulla dentro il progetto. L'originale non viene mai toccato."

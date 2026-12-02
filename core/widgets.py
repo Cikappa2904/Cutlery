@@ -36,8 +36,8 @@ class DropZone(QLabel):
 
     paths_dropped = Signal(list)
 
-    def __init__(self, parent=None):
-        super().__init__(tr("drop.hint"), parent)
+    def __init__(self, hint: str, parent=None):
+        super().__init__(hint, parent)
         self.setAlignment(Qt.AlignCenter)
         self.setAcceptDrops(True)
         self.setMinimumHeight(80)
@@ -293,6 +293,18 @@ class OptionsForm(QWidget):
             if not getattr(opt, "persist", True):
                 values.pop(opt.key, None)
         return values
+
+    def drop_hint(self) -> str:
+        """Text of the drop zone, based on the first option that accepts drops:
+        "Drop a .prproj file here" or "Drop a folder here"."""
+        for opt in self.options:
+            if not getattr(opt, "accepts_drop", False):
+                continue
+            if isinstance(opt, FileOption):
+                return tr("drop.hint_file", ext=" / ".join(opt.extensions) or "")
+            if isinstance(opt, FolderOption):
+                return tr("drop.hint_folder")
+        return ""
 
     def accept_drop(self, paths: list):
         """Puts dropped items in the fields that accept drops:

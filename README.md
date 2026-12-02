@@ -37,7 +37,7 @@ the progress bar, stop when `ctx.cancelled` is True, and change nothing when
 | Tool | What it does |
 | --- | --- |
 | `strip_c2pa` | Removes Content Credentials (C2PA) from PNG files without recompressing them |
-| `project_collector` | Copies a project and all its media into one folder, without changing the project |
+| `project_collector` | "Project Manager": copies a project and all its media into one folder, without changing the project |
 
 ## Option types
 

@@ -151,9 +151,11 @@ class MainWindow(QMainWindow):
         saved = self.settings.tool_values(self.current_tool.id)
         self.form = OptionsForm(self.current_tool, saved)
         self.form.analyze_requested.connect(self.start_analysis)
-        drop_zone = DropZone()
-        drop_zone.paths_dropped.connect(self.form.accept_drop)
-        layout.addWidget(drop_zone)
+        hint = self.form.drop_hint()
+        if hint:  # tools with nothing to drop get no drop zone
+            drop_zone = DropZone(hint)
+            drop_zone.paths_dropped.connect(self.form.accept_drop)
+            layout.addWidget(drop_zone)
         layout.addWidget(self.form)
         layout.addStretch(1)
 
