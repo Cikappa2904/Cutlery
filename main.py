@@ -20,7 +20,7 @@ from core import i18n
 from core.i18n import tr
 from core.settings import Settings
 from core.tool_loader import load_tools
-from core.widgets import DropZone, OptionsForm
+from core.widgets import DropZone, OptionsForm, menu_icon
 from core.worker import ToolWorker
 
 
@@ -136,12 +136,31 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(8, 0, 0, 0)
 
+        # Header: tool name on the left, "More" menu (Preview, Log) on the right
+        header = QHBoxLayout()
         title = QLabel(tr(self.current_tool.name_key))
         font = title.font()
         font.setPointSize(font.pointSize() + 4)
         font.setBold(True)
         title.setFont(font)
-        layout.addWidget(title)
+        header.addWidget(title)
+        header.addStretch(1)
+
+        self.more_button = QToolButton()
+        self.more_button.setText(tr("btn.more"))
+        self.more_button.setIcon(menu_icon(self.palette().windowText().color()))
+        self.more_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.more_button.setAutoRaise(True)
+        self.more_button.setPopupMode(QToolButton.InstantPopup)
+        self.more_button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        more_menu = QMenu(self.more_button)
+        more_menu.addAction(tr("act.preview"), lambda: self.start_run(dry_run=True))
+        self.log_action = more_menu.addAction(tr("act.show_log"), self.toggle_log)
+        self.log_action.setCheckable(True)
+        self.log_action.setChecked(self.log_visible)
+        self.more_button.setMenu(more_menu)
+        header.addWidget(self.more_button)
+        layout.addLayout(header)
 
         description = QLabel(tr(self.current_tool.description_key))
         description.setWordWrap(True)
@@ -155,20 +174,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.form)
         layout.addStretch(1)
 
-        # Buttons: "..." menu (Preview, Log) and Run
+        # Run button, bottom right
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        self.more_button = QToolButton()
-        self.more_button.setText("...")
-        self.more_button.setPopupMode(QToolButton.InstantPopup)
-        more_menu = QMenu(self.more_button)
-        more_menu.addAction(tr("act.preview"), lambda: self.start_run(dry_run=True))
-        more_menu.addAction(tr("act.toggle_log"), self.toggle_log)
-        self.more_button.setMenu(more_menu)
         self.run_button = QPushButton(tr("btn.run"))
         self.run_button.setDefault(True)
+        self.run_button.setMinimumWidth(110)
         self.run_button.clicked.connect(lambda: self.start_run(dry_run=False))
-        buttons.addWidget(self.more_button)
         buttons.addWidget(self.run_button)
         layout.addLayout(buttons)
 
@@ -244,6 +256,8 @@ class MainWindow(QMainWindow):
     def toggle_log(self):
         self.log_visible = not self.log_visible
         self.log_panel.setVisible(self.log_visible)
+        if self.form:
+            self.log_action.setChecked(self.log_visible)
 
     def copy_log(self):
         QGuiApplication.clipboard().setText(self.log_view.toPlainText())

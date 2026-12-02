@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QPushButton, QWidget,
@@ -9,6 +10,23 @@ from PySide6.QtWidgets import (
 
 from core.base_tool import CheckOption, ChoiceOption, FolderOption
 from core.i18n import tr
+
+
+def menu_icon(color: QColor, size: int = 16) -> QIcon:
+    """A "hamburger" icon (three lines) drawn in the given colour,
+    so it matches both light and dark themes."""
+    pixmap = QPixmap(size * 2, size * 2)  # drawn at 2x for sharp edges on HiDPI screens
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(color, 3)
+    pen.setCapStyle(Qt.RoundCap)
+    painter.setPen(pen)
+    for y in (8, 16, 24):
+        painter.drawLine(6, y, size * 2 - 6, y)
+    painter.end()
+    pixmap.setDevicePixelRatio(2)
+    return QIcon(pixmap)
 
 
 class DropZone(QLabel):
@@ -102,13 +120,13 @@ class OptionsForm(QWidget):
                 continue
             self.fields[opt.key] = field
 
-        # Fields that depend on a checkbox are enabled only when it is ticked.
+        # Fields that depend on a checkbox are shown only when it is ticked.
         for opt in options:
             if opt.depends_on and opt.depends_on in self.fields:
                 box = self.fields[opt.depends_on]
                 target = self.fields[opt.key]
-                target.setEnabled(box.isChecked())
-                box.toggled.connect(target.setEnabled)
+                layout.setRowVisible(target, box.isChecked())
+                box.toggled.connect(lambda checked, t=target: layout.setRowVisible(t, checked))
 
     def values(self) -> dict:
         result = {}
