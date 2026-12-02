@@ -3,7 +3,6 @@ __pycache__/
 .venv/
 build/
 dist/
-*.spec
 *.c2pa_tmp
 .DS_Store
 Thumbs.db
