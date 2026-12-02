@@ -9,15 +9,16 @@ menu so the main view stays clean.
 import sys
 
 from PySide6.QtCore import QLocale, Qt
-from PySide6.QtGui import QAction, QActionGroup, QGuiApplication
+from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QHBoxLayout, QLabel, QListWidget,
-    QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QToolButton, QVBoxLayout, QWidget,
+    QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
+    QToolButton, QVBoxLayout, QWidget,
 )
 
 from core import i18n
 from core.i18n import tr
+from core.log_window import LogWindow
 from core.settings import Settings
 from core.tool_loader import load_tools
 from core.widgets import DropZone, OptionsForm, menu_icon
@@ -32,11 +33,11 @@ class MainWindow(QMainWindow):
         self.worker = None
         self.current_tool = None
         self.form = None
-        self.log_lines = []          # kept across UI rebuilds (e.g. language change)
-        self.log_visible = False
 
+        # The log is a separate window, created once and kept for the whole session.
+        self.log_window = LogWindow()
         for error in load_errors:
-            self.log_lines.append(tr("tools.load_error", error=error))
+            self.log_window.append(tr("tools.load_error", error=error))
 
         self.resize(*self.settings.get("window_size", [900, 560]))
         self.build_ui()
@@ -77,26 +78,8 @@ class MainWindow(QMainWindow):
         self.status_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         root.addWidget(self.status_label)
 
-        # Log panel (hidden by default, opened from the "..." menu)
-        self.log_panel = QWidget()
-        log_layout = QVBoxLayout(self.log_panel)
-        log_layout.setContentsMargins(0, 0, 0, 0)
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
-        self.log_view.setPlainText("\n".join(self.log_lines))
-        log_buttons = QHBoxLayout()
-        for key, handler in (("log.copy", self.copy_log), ("log.save", self.save_log),
-                             ("log.clear", self.clear_log)):
-            button = QPushButton(tr(key))
-            button.clicked.connect(handler)
-            log_buttons.addWidget(button)
-        log_buttons.addStretch(1)
-        log_layout.addLayout(log_buttons)
-        log_layout.addWidget(self.log_view)
-        self.log_panel.setVisible(self.log_visible)
-        root.addWidget(self.log_panel, 1)
-
         self.setCentralWidget(central)
+        self.log_window.retranslate()
 
         self.tool_list.currentRowChanged.connect(self.show_tool)
         if self.tools:
@@ -155,9 +138,7 @@ class MainWindow(QMainWindow):
         self.more_button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
         more_menu = QMenu(self.more_button)
         more_menu.addAction(tr("act.preview"), lambda: self.start_run(dry_run=True))
-        self.log_action = more_menu.addAction(tr("act.show_log"), self.toggle_log)
-        self.log_action.setCheckable(True)
-        self.log_action.setChecked(self.log_visible)
+        more_menu.addAction(tr("act.show_log"), self.show_log)
         self.more_button.setMenu(more_menu)
         header.addWidget(self.more_button)
         layout.addLayout(header)
@@ -202,7 +183,7 @@ class MainWindow(QMainWindow):
 
         header = tr("run.preview_header" if dry_run else "run.header",
                     tool=tr(self.current_tool.name_key))
-        if self.log_lines:
+        if not self.log_window.is_empty():
             self.append_log("")
         self.append_log(f"=== {header} ===")
         self.progress_bar.setRange(0, 0)  # "busy" animation until the tool reports progress
@@ -233,8 +214,8 @@ class MainWindow(QMainWindow):
         if status == "ok":
             self.progress_bar.setValue(self.progress_bar.maximum())
         self.status_label.setText(tr(f"status.{status}"))
-        if status == "error" and not self.log_visible:
-            self.toggle_log()
+        if status == "error":
+            self.show_log()
 
     def set_running(self, running: bool):
         self.cancel_button.setEnabled(running)
@@ -247,30 +228,16 @@ class MainWindow(QMainWindow):
     # --- Log ----------------------------------------------------------------------------
 
     def append_log(self, text: str):
-        self.log_lines.append(text)
-        self.log_view.appendPlainText(text)
+        self.log_window.append(text)
         last_line = text.strip().splitlines()[-1] if text.strip() else ""
         if last_line and not last_line.startswith("==="):
             self.status_label.setText(last_line)
 
-    def toggle_log(self):
-        self.log_visible = not self.log_visible
-        self.log_panel.setVisible(self.log_visible)
-        if self.form:
-            self.log_action.setChecked(self.log_visible)
-
-    def copy_log(self):
-        QGuiApplication.clipboard().setText(self.log_view.toPlainText())
-
-    def save_log(self):
-        path, _ = QFileDialog.getSaveFileName(self, tr("log.save"), "cutlery_log.txt", "Text (*.txt)")
-        if path:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(self.log_view.toPlainText())
-
-    def clear_log(self):
-        self.log_lines.clear()
-        self.log_view.clear()
+    def show_log(self):
+        """Opens the log window (or brings it to the front if already open)."""
+        self.log_window.show()
+        self.log_window.raise_()
+        self.log_window.activateWindow()
 
     # --- Settings -------------------------------------------------------------------------
 
@@ -300,6 +267,7 @@ class MainWindow(QMainWindow):
         self.store_tool_values()
         self.settings.set("window_size", [self.width(), self.height()])
         self.settings.save()
+        self.log_window.close()
         event.accept()
 
 
