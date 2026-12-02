@@ -33,6 +33,7 @@ class MainWindow(QMainWindow):
         self.worker = None
         self.current_tool = None
         self.form = None
+        self.pending_list_key = ""   # file list waiting for an analysis result
 
         # The log is a separate window, created once and kept for the whole session.
         self.log_window = LogWindow()
@@ -148,7 +149,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(description)
 
         saved = self.settings.tool_values(self.current_tool.id)
-        self.form = OptionsForm(self.current_tool.options, saved)
+        self.form = OptionsForm(self.current_tool, saved)
+        self.form.analyze_requested.connect(self.start_analysis)
         drop_zone = DropZone()
         drop_zone.paths_dropped.connect(self.form.accept_drop)
         layout.addWidget(drop_zone)
@@ -178,17 +180,35 @@ class MainWindow(QMainWindow):
         if error:
             QMessageBox.warning(self, tr("msg.check_options"), error)
             return
-        self.store_tool_values()
-        self.settings.save()
-
         header = tr("run.preview_header" if dry_run else "run.header",
                     tool=tr(self.current_tool.name_key))
+        tool = self.current_tool
+        self.start_job(header, lambda ctx: tool.run(values, ctx), dry_run)
+
+    def start_analysis(self, list_key: str):
+        """Fills a tool's file list by running its analyze() in the background."""
+        if self.worker or not self.current_tool:
+            return
+        values = self.form.values()
+        error = self.current_tool.validate(values)
+        if error:
+            QMessageBox.warning(self, tr("msg.check_options"), error)
+            return
+        header = tr("run.analyze_header", tool=tr(self.current_tool.name_key))
+        tool = self.current_tool
+        self.start_job(header, lambda ctx: tool.analyze(values, ctx), dry_run=True,
+                       list_key=list_key)
+
+    def start_job(self, header: str, job, dry_run: bool, list_key: str = ""):
+        self.store_tool_values()
+        self.settings.save()
         if not self.log_window.is_empty():
             self.append_log("")
         self.append_log(f"=== {header} ===")
         self.progress_bar.setRange(0, 0)  # "busy" animation until the tool reports progress
 
-        self.worker = ToolWorker(self.current_tool, values, dry_run)
+        self.pending_list_key = list_key
+        self.worker = ToolWorker(job, dry_run)
         self.worker.log_line.connect(self.append_log)
         self.worker.progress.connect(self.on_progress)
         self.worker.finished_with.connect(self.on_finished)
@@ -207,8 +227,12 @@ class MainWindow(QMainWindow):
 
     def on_finished(self, status: str):
         self.worker.wait()
+        result = self.worker.result
         self.worker = None
         self.set_running(False)
+        if self.pending_list_key and status == "ok" and self.form:
+            self.form.set_file_list(self.pending_list_key, result or [])
+        self.pending_list_key = ""
         if self.progress_bar.maximum() == 0:
             self.progress_bar.setRange(0, 1)
         if status == "ok":
@@ -243,7 +267,7 @@ class MainWindow(QMainWindow):
 
     def store_tool_values(self):
         if self.current_tool and self.form:
-            self.settings.set_tool_values(self.current_tool.id, self.form.values())
+            self.settings.set_tool_values(self.current_tool.id, self.form.values_to_save())
 
     def change_language(self, code: str):
         if self.worker:

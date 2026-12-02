@@ -4,12 +4,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QWidget,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
+    QLabel, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QWidget,
 )
 
-from core.base_tool import CheckOption, ChoiceOption, FolderOption
+from core.base_tool import CheckOption, ChoiceOption, FileListOption, FileOption, FolderOption
 from core.i18n import tr
+from core.util import format_size
 
 
 def menu_icon(color: QColor, size: int = 16) -> QIcon:
@@ -63,13 +65,18 @@ class DropZone(QLabel):
             self.paths_dropped.emit(paths)
 
 
-class FolderField(QWidget):
-    """Text field + Browse button for choosing a folder."""
+class PathField(QWidget):
+    """Text field + Browse button for choosing a folder or a file."""
 
-    def __init__(self, placeholder="", parent=None):
+    changed = Signal()
+
+    def __init__(self, pick_file=False, file_filter="", placeholder="", parent=None):
         super().__init__(parent)
+        self.pick_file = pick_file
+        self.file_filter = file_filter
         self.edit = QLineEdit()
         self.edit.setPlaceholderText(placeholder)
+        self.edit.textChanged.connect(self.changed)
         browse = QPushButton(tr("btn.browse"))
         browse.clicked.connect(self._browse)
         layout = QHBoxLayout(self)
@@ -78,9 +85,12 @@ class FolderField(QWidget):
         layout.addWidget(browse)
 
     def _browse(self):
-        folder = QFileDialog.getExistingDirectory(self, tr("btn.browse"), self.edit.text())
-        if folder:
-            self.edit.setText(folder)
+        if self.pick_file:
+            path, _ = QFileDialog.getOpenFileName(self, tr("btn.browse"), self.edit.text(), self.file_filter)
+        else:
+            path = QFileDialog.getExistingDirectory(self, tr("btn.browse"), self.edit.text())
+        if path:
+            self.edit.setText(str(Path(path)))
 
     def value(self) -> str:
         return self.edit.text().strip()
@@ -89,25 +99,134 @@ class FolderField(QWidget):
         self.edit.setText(value or "")
 
 
+class FileListField(QWidget):
+    """"Analyze" button + list of files with checkboxes."""
+
+    analyze_requested = Signal()
+
+    COL_NAME, COL_SIZE, COL_NOTE, COL_FOLDER = range(4)
+
+    def __init__(self, label: str, parent=None):
+        super().__init__(parent)
+        self.entries = None  # None = not analyzed yet
+
+        self.analyze_button = QPushButton(tr("list.analyze"))
+        self.analyze_button.clicked.connect(self.analyze_requested)
+        self.summary = QLabel()
+        top = QHBoxLayout()
+        top.addWidget(QLabel(label))
+        top.addWidget(self.analyze_button)
+        top.addWidget(self.summary, 1)
+        for key, checked in (("list.all", True), ("list.none", False)):
+            button = QPushButton(tr(key))
+            button.setFlat(True)
+            button.clicked.connect(lambda _=False, c=checked: self.set_all(c))
+            top.addWidget(button)
+
+        self.tree = QTreeWidget()
+        self.tree.setRootIsDecorated(False)
+        self.tree.setAlternatingRowColors(True)
+        self.tree.setHeaderLabels([tr("list.name"), tr("list.size"), tr("list.note"), tr("list.folder")])
+        header = self.tree.header()
+        header.setSectionResizeMode(self.COL_NAME, QHeaderView.Interactive)
+        header.setSectionResizeMode(self.COL_SIZE, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(self.COL_NOTE, QHeaderView.ResizeToContents)
+        header.setStretchLastSection(True)
+        self.tree.setColumnWidth(self.COL_NAME, 260)
+        self.tree.setMinimumHeight(180)
+        self.tree.itemChanged.connect(self.update_summary)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(top)
+        layout.addWidget(self.tree, 1)
+        self.clear()
+
+    def clear(self):
+        self.entries = None
+        self.tree.clear()
+        self.summary.setText(tr("list.hint"))
+
+    def set_entries(self, entries: list, selected):
+        """selected(entry) -> bool tells which rows start ticked."""
+        self.entries = sorted(entries, key=lambda e: (e.size or 0), reverse=True)
+        self.tree.blockSignals(True)
+        self.tree.clear()
+        for entry in self.entries:
+            path = Path(entry.path)
+            item = QTreeWidgetItem([path.name, format_size(entry.size), entry.note, str(path.parent)])
+            item.setData(self.COL_NAME, Qt.UserRole, entry)
+            item.setTextAlignment(self.COL_SIZE, Qt.AlignRight | Qt.AlignVCenter)
+            item.setToolTip(self.COL_FOLDER, str(path))
+            flags = Qt.ItemIsUserCheckable | Qt.ItemIsSelectable
+            if entry.available:
+                flags |= Qt.ItemIsEnabled
+            item.setFlags(flags)
+            self.tree.addTopLevelItem(item)
+        self.tree.blockSignals(False)
+        self.reapply(selected)
+
+    def reapply(self, selected):
+        """Recomputes which rows are ticked (e.g. after an option changed)."""
+        self.tree.blockSignals(True)
+        for item in self._items():
+            entry = item.data(self.COL_NAME, Qt.UserRole)
+            on = entry.available and selected(entry)
+            item.setCheckState(self.COL_NAME, Qt.Checked if on else Qt.Unchecked)
+        self.tree.blockSignals(False)
+        self.update_summary()
+
+    def set_all(self, checked: bool):
+        self.reapply(lambda entry: checked)
+
+    def _items(self):
+        return [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
+
+    def checked_entries(self):
+        return [item.data(self.COL_NAME, Qt.UserRole) for item in self._items()
+                if item.checkState(self.COL_NAME) == Qt.Checked]
+
+    def update_summary(self, *_):
+        if self.entries is None:
+            return
+        chosen = self.checked_entries()
+        total = sum(e.size or 0 for e in chosen)
+        self.summary.setText(tr("list.summary", n=len(chosen), total=len(self.entries),
+                                size=format_size(total)))
+
+    def value(self):
+        return None if self.entries is None else [e.path for e in self.checked_entries()]
+
+
 class OptionsForm(QWidget):
     """Builds input fields from a tool's `options` list."""
 
-    def __init__(self, options: list, values: dict, parent=None):
+    analyze_requested = Signal(str)  # key of the FileListOption
+
+    def __init__(self, tool, values: dict, parent=None):
         super().__init__(parent)
-        self.options = options
+        self.tool = tool
+        self.options = tool.options
         self.fields = {}
         layout = QFormLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        for opt in options:
+        for opt in self.options:
             if isinstance(opt, FolderOption):
                 placeholder = tr("opt.optional") if opt.optional else ""
-                field = FolderField(placeholder)
+                field = PathField(placeholder=placeholder)
                 field.set_value(values.get(opt.key, opt.default))
+                field.changed.connect(lambda k=opt.key: self._on_path_changed(k))
+                layout.addRow(tr(opt.label_key), field)
+            elif isinstance(opt, FileOption):
+                field = PathField(pick_file=True, file_filter=opt.file_filter)
+                field.set_value(values.get(opt.key, opt.default))
+                field.changed.connect(lambda k=opt.key: self._on_path_changed(k))
                 layout.addRow(tr(opt.label_key), field)
             elif isinstance(opt, CheckOption):
                 field = QCheckBox(tr(opt.label_key))
                 field.setChecked(bool(values.get(opt.key, opt.default)))
+                field.toggled.connect(self._on_choice_changed)
                 layout.addRow("", field)
             elif isinstance(opt, ChoiceOption):
                 field = QComboBox()
@@ -115,24 +234,52 @@ class OptionsForm(QWidget):
                     field.addItem(tr(label_key), value)
                 index = field.findData(values.get(opt.key, opt.default))
                 field.setCurrentIndex(max(index, 0))
+                field.currentIndexChanged.connect(self._on_choice_changed)
                 layout.addRow(tr(opt.label_key), field)
+            elif isinstance(opt, FileListOption):
+                field = FileListField(tr(opt.label_key))
+                field.analyze_requested.connect(lambda k=opt.key: self.analyze_requested.emit(k))
+                layout.addRow(field)
             else:
                 continue
             self.fields[opt.key] = field
 
         # Fields that depend on a checkbox are shown only when it is ticked.
-        for opt in options:
+        for opt in self.options:
             if opt.depends_on and opt.depends_on in self.fields:
                 box = self.fields[opt.depends_on]
                 target = self.fields[opt.key]
                 layout.setRowVisible(target, box.isChecked())
                 box.toggled.connect(lambda checked, t=target: layout.setRowVisible(t, checked))
 
+    # --- File lists ---------------------------------------------------------------
+
+    def _lists(self):
+        return [f for f in self.fields.values() if isinstance(f, FileListField)]
+
+    def _on_path_changed(self, key):
+        # A different file or folder makes the analysis out of date.
+        for file_list in self._lists():
+            file_list.clear()
+
+    def _on_choice_changed(self, *_):
+        # A checkbox or choice only changes which rows are ticked.
+        values = self.values()
+        for file_list in self._lists():
+            if file_list.entries is not None:
+                file_list.reapply(lambda entry: self.tool.is_selected(entry, values))
+
+    def set_file_list(self, key: str, entries: list):
+        values = self.values()
+        self.fields[key].set_entries(entries, lambda entry: self.tool.is_selected(entry, values))
+
+    # --- Values --------------------------------------------------------------------
+
     def values(self) -> dict:
         result = {}
         for opt in self.options:
             field = self.fields.get(opt.key)
-            if isinstance(field, FolderField):
+            if isinstance(field, (PathField, FileListField)):
                 result[opt.key] = field.value()
             elif isinstance(field, QCheckBox):
                 result[opt.key] = field.isChecked()
@@ -140,11 +287,27 @@ class OptionsForm(QWidget):
                 result[opt.key] = field.currentData()
         return result
 
-    def accept_drop(self, paths: list):
-        """Puts the first dropped folder in the first field that accepts drops."""
+    def values_to_save(self) -> dict:
+        values = self.values()
         for opt in self.options:
-            if isinstance(opt, FolderOption) and opt.accepts_drop:
-                first = Path(paths[0])
-                folder = first if first.is_dir() else first.parent
+            if not getattr(opt, "persist", True):
+                values.pop(opt.key, None)
+        return values
+
+    def accept_drop(self, paths: list):
+        """Puts dropped items in the fields that accept drops:
+        a matching file in a FileOption, a folder in the first FolderOption."""
+        paths = [Path(p) for p in paths]
+        for opt in self.options:
+            if not getattr(opt, "accepts_drop", False):
+                continue
+            if isinstance(opt, FileOption):
+                match = next((p for p in paths if p.is_file() and (
+                    not opt.extensions or p.suffix.lower() in opt.extensions)), None)
+                if match:
+                    self.fields[opt.key].set_value(str(match))
+                    return
+            elif isinstance(opt, FolderOption):
+                folder = paths[0] if paths[0].is_dir() else paths[0].parent
                 self.fields[opt.key].set_value(str(folder))
                 return

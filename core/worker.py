@@ -27,20 +27,22 @@ class _ThreadContext(RunContext):
 
 
 class ToolWorker(QThread):
+    """Runs job(ctx) in the background; its return value ends up in self.result."""
+
     log_line = Signal(str)
     progress = Signal(int, int)
     finished_with = Signal(str)  # "ok", "cancelled" or "error"
 
-    def __init__(self, tool, values: dict, dry_run: bool):
+    def __init__(self, job, dry_run: bool = False):
         super().__init__()
-        self.tool = tool
-        self.values = values
+        self.job = job
         self.dry_run = dry_run
+        self.result = None
 
     def run(self):
         ctx = _ThreadContext(self, self.dry_run)
         try:
-            self.tool.run(self.values, ctx)
+            self.result = self.job(ctx)
             status = "cancelled" if ctx.cancelled else "ok"
         except Exception:
             self.log_line.emit(traceback.format_exc())

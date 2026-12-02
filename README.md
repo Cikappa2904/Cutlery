@@ -37,3 +37,16 @@ the progress bar, stop when `ctx.cancelled` is True, and change nothing when
 | Tool | What it does |
 | --- | --- |
 | `strip_c2pa` | Removes Content Credentials (C2PA) from PNG files without recompressing them |
+| `project_collector` | Copies a project and all its media into one folder, without changing the project |
+
+## Option types
+
+`FolderOption`, `FileOption`, `CheckOption`, `ChoiceOption` and `FileListOption`
+(a list of files with checkboxes, filled by the tool's `analyze()` method), all in
+`core/base_tool.py`.
+
+## Reading Premiere projects
+
+`core/prproj.py` reads `.prproj` files (gzip XML) and lists the media they use,
+telling which are used in a sequence. The notes at the top of the file describe
+what is known of the format.

@@ -39,6 +39,40 @@ class FolderOption:
 
 
 @dataclass
+class FileOption:
+    key: str
+    label_key: str
+    extensions: tuple = ()       # e.g. (".prproj",); empty = any file
+    file_filter: str = ""        # filter shown in the file dialog, e.g. "Premiere (*.prproj)"
+    default: str = ""
+    accepts_drop: bool = True    # a matching file dropped on the panel fills this field
+    depends_on: str = ""
+
+
+@dataclass
+class FileListOption:
+    """A list of files with checkboxes, filled by the tool's analyze() method.
+
+    Its value is None until the user presses "Analyze", then the list of
+    ticked paths. It is never saved in the settings.
+    """
+    key: str
+    label_key: str
+    depends_on: str = ""
+    persist: bool = False
+
+
+@dataclass
+class FileEntry:
+    """One row of a FileListOption."""
+    path: str
+    size: int | None = None      # bytes; None when the file is missing
+    note: str = ""               # short text shown in the "Notes" column
+    available: bool = True       # False = missing, cannot be ticked
+    tags: set = field(default_factory=set)  # free labels the tool uses in is_selected()
+
+
+@dataclass
 class CheckOption:
     key: str
     label_key: str
@@ -104,3 +138,14 @@ class Tool:
 
     def run(self, values: dict, ctx: RunContext):
         raise NotImplementedError
+
+    # Only for tools with a FileListOption -------------------------------------
+
+    def analyze(self, values: dict, ctx: RunContext) -> list:
+        """Returns the list of FileEntry shown in the file list."""
+        return []
+
+    def is_selected(self, entry: FileEntry, values: dict) -> bool:
+        """Whether a row starts ticked, given the other options.
+        Called again when an option changes, without analyzing again."""
+        return entry.available
