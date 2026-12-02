@@ -113,7 +113,7 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(len(read_media(self.project)), 4)
 
     def test_plan_names(self):
-        names = plan_names(["C:/a/clip.mov", "C:/b/clip.mov", "C:/c/Clip.MOV"], reserved={"x.prproj"})
+        names = plan_names(["C:/a/clip.mov", "C:/b/clip.mov", "C:/c/Clip.MOV"])
         self.assertEqual(names, {"C:/a/clip.mov": "clip.mov", "C:/b/clip.mov": "clip_001.mov",
                                  "C:/c/Clip.MOV": "Clip_002.MOV"})
 
@@ -125,27 +125,36 @@ class ProjectTest(unittest.TestCase):
 
     def test_collect_everything(self):
         ProjectCollector().run(self.values(), ListContext())
-        target = self.dest / "My Edit"
-        names = sorted(p.name for p in target.iterdir())
-        self.assertEqual(names, ["Cutlery - collect report.txt", "My Edit.prproj",
-                                 "sfx.wav", "shot.mov", "shot_001.mov"])
+        # exactly two things in the destination
+        self.assertEqual(sorted(p.name for p in self.dest.iterdir()), ["File di montaggio", "My Edit.prproj"])
+        media = self.dest / "File di montaggio"
+        self.assertEqual(sorted(p.name for p in media.iterdir()), ["sfx.wav", "shot.mov", "shot_001.mov"])
         # project copied byte for byte, original untouched
-        self.assertEqual((target / "My Edit.prproj").read_bytes(), self.original_project)
+        self.assertEqual((self.dest / "My Edit.prproj").read_bytes(), self.original_project)
         self.assertEqual(self.project.read_bytes(), self.original_project)
-        sizes = sorted((target / n).stat().st_size for n in ("shot.mov", "shot_001.mov"))
+        sizes = sorted((media / n).stat().st_size for n in ("shot.mov", "shot_001.mov"))
         self.assertEqual(sizes, [2000, 3000])
 
-    def test_exclude_unused_and_second_run_gets_new_folder(self):
+    def test_exclude_unused(self):
+        ProjectCollector().run(self.values(include_unused=False), ListContext())
+        names = sorted(p.name for p in (self.dest / "File di montaggio").iterdir())
+        self.assertEqual(names, ["shot.mov", "shot_001.mov"])
+
+    def test_refuses_when_destination_is_taken(self):
         tool = ProjectCollector()
-        tool.run(self.values(include_unused=False), ListContext())
-        tool.run(self.values(include_unused=False), ListContext())
-        self.assertFalse((self.dest / "My Edit" / "sfx.wav").exists())
-        self.assertTrue((self.dest / "My Edit (2)" / "shot.mov").exists())
+        tool.run(self.values(files=[str(self.sfx)]), ListContext())
+        self.assertIsNotNone(tool.validate(self.values()))
+        self.assertIsNone(tool.validate_analyze(self.values()))
+        ctx = ListContext()
+        tool.run(self.values(), ctx)  # second run: nothing is overwritten or added
+        self.assertIn("File di montaggio", ctx.lines[-1])
+        names = sorted(p.name for p in (self.dest / "File di montaggio").iterdir())
+        self.assertEqual(names, ["sfx.wav"])
 
     def test_only_selected_files(self):
         ProjectCollector().run(self.values(files=[str(self.sfx)]), ListContext())
-        names = sorted(p.name for p in (self.dest / "My Edit").iterdir())
-        self.assertEqual(names, ["Cutlery - collect report.txt", "My Edit.prproj", "sfx.wav"])
+        names = sorted(p.name for p in (self.dest / "File di montaggio").iterdir())
+        self.assertEqual(names, ["sfx.wav"])
 
 
 if __name__ == "__main__":

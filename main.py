@@ -192,7 +192,7 @@ class MainWindow(QMainWindow):
         if self.worker or not self.current_tool:
             return
         values = self.form.values()
-        error = self.current_tool.validate(values)
+        error = self.current_tool.validate_analyze(values)
         if error:
             QMessageBox.warning(self, tr("msg.check_options"), error)
             return

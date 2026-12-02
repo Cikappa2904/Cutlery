@@ -1,13 +1,18 @@
-"""Tool: collect a Premiere project and its media in one folder.
+"""Tool: collect a Premiere project and its media.
 
-A replacement for Premiere's Project Manager that never modifies anything:
-- the project file is copied as it is (paths inside it are NOT rewritten);
-- all media go in the same folder as the project copy, where Premiere
-  finds them by itself when it opens the project;
-- the original project and media are never touched.
+A replacement for Premiere's Project Manager that never modifies anything.
+Inside the chosen destination it creates exactly two things:
+
+    Destination/
+    ├── File di montaggio/     all the media, in one folder
+    └── <Project>.prproj       the project, copied as it is
+
+- paths inside the project are NOT rewritten;
+- the original project and media are never touched;
+- if the destination already contains either of the two, nothing is copied.
 
 Files with the same name get a number (clip_001.mov). Premiere cannot find
-those by itself: the log and the report list them so they can be relinked.
+those by itself: the log lists them so they can be relinked.
 """
 import os
 import shutil
@@ -19,24 +24,16 @@ from core.prproj import read_media
 from core.util import format_size
 
 CHUNK = 8 * 1024 * 1024  # copy in 8 MB pieces, so Cancel and progress stay responsive
+MEDIA_FOLDER = "File di montaggio"  # same name in every language: it is the team's convention
 
 
 class Cancelled(Exception):
     pass
 
 
-def unique_folder(folder: Path) -> Path:
-    """'Project' -> 'Project (2)' if it already exists."""
-    candidate, n = folder, 2
-    while candidate.exists():
-        candidate = folder.with_name(f"{folder.name} ({n})")
-        n += 1
-    return candidate
-
-
-def plan_names(paths: list, reserved: set) -> dict:
+def plan_names(paths: list) -> dict:
     """Destination name for each source path. Repeated names get _001, _002..."""
-    taken = {name.lower() for name in reserved}
+    taken = set()
     names = {}
     for path in sorted(paths, key=lambda p: Path(p).name.lower()):
         source = Path(path)
@@ -59,8 +56,8 @@ class ProjectCollector(Tool):
         "en": {
             "collect.name": "Project Manager",
             "collect.description": (
-                "Copies a project and all its media into one folder, without changing "
-                "anything inside the project. The original is never touched."
+                "Creates two things in the destination: the project, copied as it is, and the "
+                "\"File di montaggio\" folder with all its media. The original is never touched."
             ),
             "collect.opt.project": "Project",
             "collect.opt.destination": "Destination",
@@ -74,7 +71,8 @@ class ProjectCollector(Tool):
             "collect.note_proxy": "proxy",
             "collect.found": "Files in the project: {n} ({size}), of which not in timeline: {unused}.",
             "collect.missing_title": "Missing files (they will not be copied): {n}",
-            "collect.destination": "Destination folder: {folder}",
+            "collect.err_exists": "The destination already contains \"{name}\": choose another folder.",
+            "collect.destination": "Project: {project}\nMedia: {media}",
             "collect.plan": "To copy: {n} files + project, {size}. Free space: {free}.",
             "collect.no_space": "Not enough space at the destination: {size} needed, {free} free.",
             "collect.would_copy": "  {name}  ({size})",
@@ -87,15 +85,13 @@ class ProjectCollector(Tool):
             "collect.preview_done": "Preview: nothing was copied.",
             "collect.done": "Done: {n} files copied ({size}) to {folder}",
             "collect.done_errors": "{errors} errors: see above.",
-            "collect.stopped": "Stopped by the user: the destination folder is incomplete.",
-            "collect.report_name": "Cutlery - collect report.txt",
-            "collect.report_source": "Project: {project}",
+            "collect.stopped": "Stopped by the user: the copy is incomplete.",
         },
         "it": {
             "collect.name": "Project Manager",
             "collect.description": (
-                "Copia un progetto e tutti i suoi media in un'unica cartella, senza modificare "
-                "nulla dentro il progetto. L'originale non viene mai toccato."
+                "Crea due cose nella destinazione: il progetto, copiato così com'è, e la cartella "
+                "\"File di montaggio\" con tutti i suoi media. L'originale non viene mai toccato."
             ),
             "collect.opt.project": "Progetto",
             "collect.opt.destination": "Destinazione",
@@ -109,7 +105,8 @@ class ProjectCollector(Tool):
             "collect.note_proxy": "proxy",
             "collect.found": "File nel progetto: {n} ({size}), di cui non in timeline: {unused}.",
             "collect.missing_title": "File mancanti (non verranno copiati): {n}",
-            "collect.destination": "Cartella di destinazione: {folder}",
+            "collect.err_exists": "La destinazione contiene già \"{name}\": scegli un'altra cartella.",
+            "collect.destination": "Progetto: {project}\nMedia: {media}",
             "collect.plan": "Da copiare: {n} file + progetto, {size}. Spazio libero: {free}.",
             "collect.no_space": "Spazio insufficiente nella destinazione: servono {size}, liberi {free}.",
             "collect.would_copy": "  {name}  ({size})",
@@ -122,9 +119,7 @@ class ProjectCollector(Tool):
             "collect.preview_done": "Anteprima: non è stato copiato nulla.",
             "collect.done": "Fatto: {n} file copiati ({size}) in {folder}",
             "collect.done_errors": "{errors} errori: vedi sopra.",
-            "collect.stopped": "Interrotto dall'utente: la cartella di destinazione è incompleta.",
-            "collect.report_name": "Cutlery - report raccolta.txt",
-            "collect.report_source": "Progetto: {project}",
+            "collect.stopped": "Interrotto dall'utente: la copia è incompleta.",
         },
     }
 
@@ -137,13 +132,20 @@ class ProjectCollector(Tool):
         FileListOption("files", "collect.opt.files"),
     ]
 
-    def validate(self, values):
+    def validate_analyze(self, values):
         project = Path(values.get("project") or "")
         if not project.is_file() or project.suffix.lower() != ".prproj":
             return tr("collect.err_project")
+        return None
+
+    def validate(self, values):
+        problem = self.validate_analyze(values)
+        if problem:
+            return problem
+        project = Path(values["project"])
         if not values.get("destination") or not Path(values["destination"]).is_dir():
             return tr("collect.err_destination")
-        return None
+        return self._conflict(Path(values["destination"]), project)
 
     # --- Analysis ----------------------------------------------------------------------
 
@@ -193,14 +195,19 @@ class ProjectCollector(Tool):
             sources = [p for p in values["files"] if os.path.isfile(p)]
 
         sizes = {p: os.path.getsize(p) for p in sources}
-        names = plan_names(sources, reserved={project.name})
+        names = plan_names(sources)
         renamed = [p for p in sources if names[p] != Path(p).name]
         total = sum(sizes.values()) + project.stat().st_size
         destination = Path(values["destination"])
         free = shutil.disk_usage(destination).free
-        target = unique_folder(destination / project.stem)
+        media_folder = destination / MEDIA_FOLDER
+        project_copy = destination / project.name
 
-        ctx.log(tr("collect.destination", folder=target))
+        conflict = self._conflict(destination, project)
+        if conflict:
+            ctx.log(conflict)
+            return
+        ctx.log(tr("collect.destination", project=project_copy, media=media_folder))
         ctx.log(tr("collect.plan", n=len(sources), size=format_size(total), free=format_size(free)))
         if total > free:
             ctx.log(tr("collect.no_space", size=format_size(total), free=format_size(free)))
@@ -215,7 +222,7 @@ class ProjectCollector(Tool):
             ctx.log(tr("collect.preview_done"))
             return
 
-        target.mkdir(parents=True)
+        media_folder.mkdir()
         done_bytes = 0
         last_step = -1
 
@@ -227,13 +234,13 @@ class ProjectCollector(Tool):
                 last_step = step
                 ctx.progress(step, 1000)
 
-        shutil.copy2(project, target / project.name)
+        shutil.copy2(project, project_copy)  # byte for byte, nothing inside is changed
         advance(project.stat().st_size)
 
-        copied, errors, report = 0, 0, []
+        copied, errors = 0, 0
         try:
             for source in sorted(sources, key=lambda p: names[p].lower()):
-                dest = target / names[source]
+                dest = media_folder / names[source]
                 try:
                     self._copy(Path(source), dest, ctx, advance)
                     if dest.stat().st_size != sizes[source]:
@@ -245,7 +252,6 @@ class ProjectCollector(Tool):
                     ctx.log(tr("collect.error", source=source, error=e))
                     continue
                 copied += 1
-                report.append(f"{source}  ->  {names[source]}")
                 if source in renamed:
                     ctx.log(tr("collect.copied_renamed", name=names[source], source=Path(source).name))
                 else:
@@ -255,9 +261,8 @@ class ProjectCollector(Tool):
             return
 
         self._log_renamed(renamed, names, ctx)
-        self._write_report(target, project, report, renamed, names)
         ctx.log("")
-        ctx.log(tr("collect.done", n=copied, size=format_size(total), folder=target))
+        ctx.log(tr("collect.done", n=copied, size=format_size(total), folder=destination))
         if errors:
             ctx.log(tr("collect.done_errors", errors=errors))
 
@@ -281,10 +286,9 @@ class ProjectCollector(Tool):
             for source in renamed:
                 ctx.log(f"  {Path(source).name}  ->  {names[source]}   ({source})")
 
-    def _write_report(self, target, project, report, renamed, names):
-        lines = [tr("collect.report_source", project=project), ""]
-        lines += report
-        if renamed:
-            lines += ["", tr("collect.renamed_title", n=len(renamed))]
-            lines += [f"  {Path(s).name}  ->  {names[s]}" for s in renamed]
-        (target / tr("collect.report_name")).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    def _conflict(self, destination: Path, project: Path):
+        """Error message if the destination already holds what we would create."""
+        for existing in (destination / MEDIA_FOLDER, destination / project.name):
+            if existing.exists():
+                return tr("collect.err_exists", name=existing.name)
+        return None

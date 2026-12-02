@@ -141,6 +141,10 @@ class Tool:
 
     # Only for tools with a FileListOption -------------------------------------
 
+    def validate_analyze(self, values: dict) -> str | None:
+        """Like validate(), but before Analyze (some options may still be empty)."""
+        return self.validate(values)
+
     def analyze(self, values: dict, ctx: RunContext) -> list:
         """Returns the list of FileEntry shown in the file list."""
         return []
