@@ -81,3 +81,9 @@ what is known of the format.
 approach of [prem-down](https://github.com/lucuma13/prem-down) by Luis Gómez Gutiérrez
 (MIT license): lower the project version and, for projects saved by Premiere 2026+,
 add back the effect parameter bounds that older versions require.
+
+## License
+
+[MIT](LICENSE): free to use, change and fork, with no warranty.
+Not affiliated with Adobe. Keep a copy of your projects and media before using
+any tool on them.
