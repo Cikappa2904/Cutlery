@@ -1,11 +1,11 @@
 """Translations.
 
-All visible text goes through tr("some.key"). The app's own strings live in
-locales/<language>.json; each tool brings its own strings in its TEXT dict,
-so a tool stays a single self-contained file.
+All visible text goes through tr("some.key"). Every text of the app, tools
+included, lives in locales/<language>.json; a tool's keys start with its
+prefix (e.g. "collect." for the Project Manager).
 
-To add a language: add it to LANGUAGES, create locales/<code>.json and add
-the same code to the TEXT dict of each tool. Missing strings fall back to English.
+To add a language: add it to LANGUAGES and create locales/<code>.json.
+Missing strings fall back to English.
 """
 import json
 
@@ -21,16 +21,11 @@ _strings: dict[str, dict[str, str]] = {}
 
 
 def load_app_strings():
+    """Reads locales/<code>.json for every language."""
     for code in LANGUAGES:
         file = resource_path("locales", f"{code}.json")
         if file.exists():
-            add_strings({code: json.loads(file.read_text(encoding="utf-8"))})
-
-
-def add_strings(table: dict):
-    """table = {"en": {"key": "text"}, "it": {...}}"""
-    for code, entries in table.items():
-        _strings.setdefault(code, {}).update(entries)
+            _strings[code] = json.loads(file.read_text(encoding="utf-8"))
 
 
 def set_language(code: str):

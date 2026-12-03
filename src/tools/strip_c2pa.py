@@ -108,59 +108,6 @@ class StripC2PA(Tool):
     name_key = "strip_c2pa.name"
     description_key = "strip_c2pa.description"
 
-    TEXT = {
-        "en": {
-            "strip_c2pa.name": "Remove Content Credentials",
-            "strip_c2pa.description": (
-                "Removes C2PA metadata from PNG files that can break renders. "
-                "Pixels stay identical and Premiere links stay valid."
-            ),
-            "strip_c2pa.opt.folder": "Folder",
-            "strip_c2pa.opt.backup": "Keep a backup of the originals",
-            "strip_c2pa.opt.backup_folder": "Backup in",
-            "strip_c2pa.err_no_folder": "Choose an existing folder.",
-            "strip_c2pa.err_no_backup_folder": "The backup folder does not exist.",
-            "strip_c2pa.err_not_png": "not a valid PNG",
-            "strip_c2pa.start": "Folder: {folder}",
-            "strip_c2pa.backup_at": "Originals backup: {folder}",
-            "strip_c2pa.no_backup": "Backup disabled: originals will be overwritten.",
-            "strip_c2pa.nothing": "  ok, nothing to remove: {file}",
-            "strip_c2pa.would_clean": "  TO CLEAN: {file}  (C2PA found: {chunks})",
-            "strip_c2pa.cleaned": "  CLEANED: {file}  (removed: {chunks})",
-            "strip_c2pa.cleaned_backup": "  CLEANED: {file}  (removed: {chunks}; original -> {dest})",
-            "strip_c2pa.error": "  ERROR on {file}: {error}",
-            "strip_c2pa.summary": "Done: {n} PNG cleaned out of {total} found.",
-            "strip_c2pa.summary_preview": "Preview: {n} PNG to clean out of {total} found. Nothing was changed.",
-            "strip_c2pa.summary_errors": "{errors} errors.",
-            "strip_c2pa.stopped": "Stopped by the user.",
-        },
-        "it": {
-            "strip_c2pa.name": "Rimuovi Content Credentials",
-            "strip_c2pa.description": (
-                "Toglie dai PNG i metadati C2PA che possono bloccare il render. "
-                "I pixel restano identici e i link di Premiere restano validi."
-            ),
-            "strip_c2pa.opt.folder": "Cartella",
-            "strip_c2pa.opt.backup": "Tieni un backup degli originali",
-            "strip_c2pa.opt.backup_folder": "Backup in",
-            "strip_c2pa.err_no_folder": "Scegli una cartella esistente.",
-            "strip_c2pa.err_no_backup_folder": "La cartella di backup non esiste.",
-            "strip_c2pa.err_not_png": "non è un PNG valido",
-            "strip_c2pa.start": "Cartella: {folder}",
-            "strip_c2pa.backup_at": "Backup originali: {folder}",
-            "strip_c2pa.no_backup": "Backup disattivato: gli originali verranno sovrascritti.",
-            "strip_c2pa.nothing": "  ok, niente da togliere: {file}",
-            "strip_c2pa.would_clean": "  DA PULIRE: {file}  (C2PA trovato: {chunks})",
-            "strip_c2pa.cleaned": "  PULITO: {file}  (rimossi: {chunks})",
-            "strip_c2pa.cleaned_backup": "  PULITO: {file}  (rimossi: {chunks}; originale -> {dest})",
-            "strip_c2pa.error": "  ERRORE su {file}: {error}",
-            "strip_c2pa.summary": "Fatto: {n} PNG puliti su {total} trovati.",
-            "strip_c2pa.summary_preview": "Anteprima: {n} PNG da pulire su {total} trovati. Nessun file modificato.",
-            "strip_c2pa.summary_errors": "{errors} errori.",
-            "strip_c2pa.stopped": "Interrotto dall'utente.",
-        },
-    }
-
     options = [
         FolderOption("folder", "strip_c2pa.opt.folder"),
         CheckOption("backup", "strip_c2pa.opt.backup", default=True),
@@ -268,7 +215,7 @@ if __name__ == "__main__":
     parser.add_argument("--lang", default="it", choices=list(i18n.LANGUAGES))
     args = parser.parse_args()
 
-    i18n.add_strings(StripC2PA.TEXT)
+    i18n.load_app_strings()
     i18n.set_language(args.lang)
     tool = StripC2PA()
     values = {"folder": args.folder, "backup": not args.no_backup, "backup_folder": ""}

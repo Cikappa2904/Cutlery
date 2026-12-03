@@ -10,16 +10,13 @@ Minimal example:
         id = "hello"
         name_key = "hello.name"
         description_key = "hello.description"
-        TEXT = {
-            "en": {"hello.name": "Hello", "hello.description": "Says hi.",
-                   "hello.opt.folder": "Folder"},
-            "it": {"hello.name": "Ciao", "hello.description": "Saluta.",
-                   "hello.opt.folder": "Cartella"},
-        }
         options = [FolderOption("folder", "hello.opt.folder")]
 
         def run(self, values, ctx):
             ctx.log(f"Hi from {values['folder']}")
+
+Its texts ("hello.name", "hello.description", "hello.opt.folder") go in
+locales/en.json and locales/it.json, like every other text of the app.
 """
 from dataclasses import dataclass, field
 
@@ -129,7 +126,6 @@ class Tool:
     id = ""               # unique, used for settings (never change it once released)
     name_key = ""         # translation key of the name shown in the menu
     description_key = ""  # translation key of the short description
-    TEXT: dict = {}       # this tool's translations: {"en": {...}, "it": {...}}
     options: list = []    # list of FolderOption / CheckOption / ChoiceOption
 
     def validate(self, values: dict) -> str | None:

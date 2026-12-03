@@ -98,7 +98,7 @@ class DowngradeTest(unittest.TestCase):
 
 class ToolTest(unittest.TestCase):
     def setUp(self):
-        i18n.add_strings(VersionConverter.TEXT)
+        i18n.load_app_strings()
         i18n.set_language("en")
         self.tmp = tempfile.TemporaryDirectory()
         self.project = Path(self.tmp.name) / "Edit.prproj"

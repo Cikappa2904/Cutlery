@@ -49,7 +49,8 @@ tests/             automatic tests
 
 1. Create `src/tools/my_tool.py` with a class that extends `core.base_tool.Tool`
    (see the example at the top of `src/core/base_tool.py`).
-2. Give it an `id`, its texts in `TEXT`, its `options` and a `run(values, ctx)` method.
+2. Give it an `id`, its `options` and a `run(values, ctx)` method, and add its texts
+   to `src/locales/en.json` and `src/locales/it.json`.
 3. Restart the app: the tool appears in the list.
 
 Inside `run`, use `ctx.log(...)` instead of `print`, `ctx.progress(n, total)` for

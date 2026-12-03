@@ -10,7 +10,7 @@ from core.base_tool import ChoiceOption, FileOption, FolderOption, Tool
 from core.i18n import tr
 from core.prproj_downgrade import RELEASES, ConversionError, downgrade, read_version, release_name
 
-# Releases offered as targets (project version -> name shown in the list)
+# Releases offered as targets; their names are "convert.release.<version>" in locales
 TARGETS = [45, 43, 42, 41, 40, 39, 37]
 
 
@@ -27,61 +27,6 @@ class VersionConverter(Tool):
     id = "version_converter"
     name_key = "convert.name"
     description_key = "convert.description"
-
-    TEXT = {
-        "en": {
-            "convert.name": "Convert to older version",
-            "convert.description": (
-                "Saves a copy of the project that an older Premiere can open. "
-                "The original is never touched."
-            ),
-            "convert.opt.project": "Project",
-            "convert.opt.target": "Convert to",
-            "convert.opt.output": "Save in",
-            "convert.err_project": "Choose an existing .prproj file.",
-            "convert.err_output": "The folder to save in does not exist.",
-            "convert.err.invalid": "This file is not a readable Premiere Pro project.",
-            "convert.err.no_version": "The project version could not be found in the file.",
-            "convert.err.not_older": "The project is already Premiere {target} or older: nothing to convert.",
-            "convert.err.check_failed": "The converted project did not pass the checks: nothing was saved.",
-            "convert.source": "Project: {file}\nSaved by: Premiere {release} (version {version})",
-            "convert.target": "Converted to: Premiere {release} (version {version})",
-            "convert.fields": "Effect parameters completed for older versions: {params} ({fields} fields added).",
-            "convert.saved": "Saved: {file}",
-            "convert.would_save": "Would be saved as: {file}",
-            "convert.preview_done": "Preview: nothing was saved.",
-            "convert.masks": "Note: the \"{folder}\" folder holds Object Masks, which older versions cannot use.",
-            "convert.check": "Open it in Premiere and check the edit: features that exist only in newer versions are lost.",
-        },
-        "it": {
-            "convert.name": "Converti a versione precedente",
-            "convert.description": (
-                "Salva una copia del progetto che si apre con una versione di Premiere più vecchia. "
-                "L'originale non viene mai toccato."
-            ),
-            "convert.opt.project": "Progetto",
-            "convert.opt.target": "Converti in",
-            "convert.opt.output": "Salva in",
-            "convert.err_project": "Scegli un file .prproj esistente.",
-            "convert.err_output": "La cartella in cui salvare non esiste.",
-            "convert.err.invalid": "Questo file non è un progetto Premiere Pro leggibile.",
-            "convert.err.no_version": "Non trovo la versione del progetto nel file.",
-            "convert.err.not_older": "Il progetto è già Premiere {target} o precedente: non c'è niente da convertire.",
-            "convert.err.check_failed": "Il progetto convertito non ha superato i controlli: non è stato salvato nulla.",
-            "convert.source": "Progetto: {file}\nSalvato con: Premiere {release} (versione {version})",
-            "convert.target": "Convertito in: Premiere {release} (versione {version})",
-            "convert.fields": "Parametri degli effetti completati per le versioni vecchie: {params} ({fields} campi aggiunti).",
-            "convert.saved": "Salvato: {file}",
-            "convert.would_save": "Verrebbe salvato come: {file}",
-            "convert.preview_done": "Anteprima: non è stato salvato nulla.",
-            "convert.masks": "Nota: la cartella \"{folder}\" contiene Object Mask, che le versioni vecchie non possono usare.",
-            "convert.check": "Aprilo in Premiere e controlla il montaggio: le funzioni esistenti solo nelle versioni nuove vanno perse.",
-        },
-    }
-    # Release names are the same in every language
-    for _strings in TEXT.values():
-        _strings.update({f"convert.release.{v}": f"Premiere Pro {RELEASES[v]}" for v in TARGETS})
-    del _strings
 
     options = [
         FileOption("project", "convert.opt.project", extensions=(".prproj",),

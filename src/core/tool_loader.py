@@ -10,7 +10,6 @@ import pkgutil
 import traceback
 
 import tools
-from core import i18n
 from core.base_tool import Tool
 
 
@@ -27,6 +26,5 @@ def load_tools():
             continue
         for _, cls in inspect.getmembers(module, inspect.isclass):
             if issubclass(cls, Tool) and cls is not Tool and cls.id and cls.__module__ == module.__name__:
-                i18n.add_strings(cls.TEXT)
                 found.append(cls())
     return found, errors

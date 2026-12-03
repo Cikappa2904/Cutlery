@@ -57,7 +57,7 @@ class CleanPngTest(unittest.TestCase):
 
 class ToolRunTest(unittest.TestCase):
     def setUp(self):
-        i18n.add_strings(StripC2PA.TEXT)
+        i18n.load_app_strings()
         i18n.set_language("en")
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)

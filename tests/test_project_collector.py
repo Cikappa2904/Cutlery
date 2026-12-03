@@ -75,7 +75,7 @@ def make_project(folder: Path, used: list, unused: list) -> Path:
 
 class ProjectTest(unittest.TestCase):
     def setUp(self):
-        i18n.add_strings(ProjectCollector.TEXT)
+        i18n.load_app_strings()
         i18n.set_language("en")
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
