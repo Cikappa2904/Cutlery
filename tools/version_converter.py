@@ -11,7 +11,7 @@ from core.i18n import tr
 from core.prproj_downgrade import RELEASES, ConversionError, downgrade, read_version, release_name
 
 # Releases offered as targets (project version -> name shown in the list)
-TARGETS = [43, 42, 41, 40, 39, 37]
+TARGETS = [45, 43, 42, 41, 40, 39, 37]
 
 
 def unique_file(path: Path) -> Path:
@@ -87,7 +87,7 @@ class VersionConverter(Tool):
         FileOption("project", "convert.opt.project", extensions=(".prproj",),
                    file_filter="Premiere Pro (*.prproj)"),
         ChoiceOption("target", "convert.opt.target",
-                     choices=[(v, f"convert.release.{v}") for v in TARGETS], default=43),
+                     choices=[(v, f"convert.release.{v}") for v in TARGETS], default=45),
         FolderOption("output", "convert.opt.output", optional=True, accepts_drop=False),
     ]
 

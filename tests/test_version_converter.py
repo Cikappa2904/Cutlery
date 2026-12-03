@@ -123,6 +123,12 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(self.project.read_bytes(), self.original)
         self.assertEqual(read_version((folder / "Edit (Premiere 2025).prproj").read_bytes()), 43)
 
+    def test_2027_to_2026(self):
+        self.run_tool(target=45)
+        converted = Path(self.tmp.name) / "Edit (Premiere 2026).prproj"
+        self.assertEqual(read_version(converted.read_bytes()), 45)
+        self.assertEqual(text_of(converted.read_bytes()), text_of(project_bytes(45)))
+
     def test_preview_saves_nothing(self):
         ctx = self.run_tool(dry_run=True)
         self.assertEqual([p.name for p in Path(self.tmp.name).iterdir()], ["Edit.prproj"])

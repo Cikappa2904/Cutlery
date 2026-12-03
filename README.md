@@ -48,7 +48,7 @@ the progress bar, stop when `ctx.cancelled` is True, and change nothing when
 | Tool | What it does |
 | --- | --- |
 | `strip_c2pa` | Removes Content Credentials (C2PA) from PNG files without recompressing them |
-| `version_converter` | Saves a copy of a project that an older Premiere (2025 back to 2020) can open |
+| `version_converter` | Saves a copy of a project that an older Premiere (2026 back to 2020) can open |
 | `project_collector` | "Project Manager": in the destination, copies the project as it is and puts all its media in a "File di montaggio" folder |
 
 ## Option types
