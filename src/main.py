@@ -3,7 +3,7 @@
 Start with:  python src/main.py
 
 Window layout: tool list on the left, the selected tool's options on the
-right, progress and status at the bottom. Log and Preview live in the "..."
+right, progress and status at the bottom. Log and Preview live in the "More"
 menu so the main view stays clean.
 """
 import os
@@ -12,8 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QLocale, QSize, Qt
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
+    QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
     QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -57,8 +56,7 @@ class MainWindow(QMainWindow):
         left = QVBoxLayout()
         self.tool_list = QListWidget()
         self.tool_list.setFixedWidth(210)
-        for tool in self.tools:
-            QListWidgetItem(tr(tool.name_key), self.tool_list)
+        self.tool_list.addItems([tr(tool.name_key) for tool in self.tools])
         left.addWidget(self.tool_list, 1)
         left.addLayout(self.build_language_flags())
         top.addLayout(left)
@@ -87,9 +85,9 @@ class MainWindow(QMainWindow):
 
         self.tool_list.currentRowChanged.connect(self.show_tool)
         if self.tools:
-            last = self.settings.get("last_tool")
-            ids = [t.id for t in self.tools]
-            self.tool_list.setCurrentRow(ids.index(last) if last in ids else 0)
+            last_tool = self.settings.get("last_tool")
+            tool_ids = [tool.id for tool in self.tools]
+            self.tool_list.setCurrentRow(tool_ids.index(last_tool) if last_tool in tool_ids else 0)
         else:
             self.panel_holder.addWidget(QLabel(tr("tools.none")))
 
@@ -125,37 +123,14 @@ class MainWindow(QMainWindow):
         self.settings.set("last_tool", self.current_tool.id)
 
         while self.panel_holder.count():
-            old = self.panel_holder.takeAt(0).widget()
-            if old:
-                old.deleteLater()
+            old_panel = self.panel_holder.takeAt(0).widget()
+            if old_panel:
+                old_panel.deleteLater()
 
         panel = QWidget()
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(8, 0, 0, 0)
-
-        # Header: tool name on the left, "More" menu (Preview, Log) on the right
-        header = QHBoxLayout()
-        title = QLabel(tr(self.current_tool.name_key))
-        font = title.font()
-        font.setPointSize(font.pointSize() + 4)
-        font.setBold(True)
-        title.setFont(font)
-        header.addWidget(title)
-        header.addStretch(1)
-
-        self.more_button = QToolButton()
-        self.more_button.setText(tr("btn.more"))
-        self.more_button.setIcon(menu_icon(self.palette().windowText().color()))
-        self.more_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        self.more_button.setAutoRaise(True)
-        self.more_button.setPopupMode(QToolButton.InstantPopup)
-        self.more_button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
-        more_menu = QMenu(self.more_button)
-        more_menu.addAction(tr("act.preview"), lambda: self.start_run(dry_run=True))
-        more_menu.addAction(tr("act.show_log"), self.show_log)
-        self.more_button.setMenu(more_menu)
-        header.addWidget(self.more_button)
-        layout.addLayout(header)
+        layout.addLayout(self.build_tool_header())
 
         description = QLabel(tr(self.current_tool.description_key))
         description.setWordWrap(True)
@@ -185,34 +160,61 @@ class MainWindow(QMainWindow):
         self.panel_holder.addWidget(panel)
         self.set_running(self.worker is not None)
 
+    def build_tool_header(self) -> QHBoxLayout:
+        """Tool name on the left, "More" menu (Preview, Log) on the right."""
+        header = QHBoxLayout()
+        title = QLabel(tr(self.current_tool.name_key))
+        font = title.font()
+        font.setPointSize(font.pointSize() + 4)
+        font.setBold(True)
+        title.setFont(font)
+        header.addWidget(title)
+        header.addStretch(1)
+
+        self.more_button = QToolButton()
+        self.more_button.setText(tr("btn.more"))
+        self.more_button.setIcon(menu_icon(self.palette().windowText().color()))
+        self.more_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.more_button.setAutoRaise(True)
+        self.more_button.setPopupMode(QToolButton.InstantPopup)
+        self.more_button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        more_menu = QMenu(self.more_button)
+        more_menu.addAction(tr("act.preview"), lambda: self.start_run(dry_run=True))
+        more_menu.addAction(tr("act.show_log"), self.show_log)
+        self.more_button.setMenu(more_menu)
+        header.addWidget(self.more_button)
+        return header
+
     # --- Running a tool -------------------------------------------------------------
 
     def start_run(self, dry_run: bool):
-        if self.worker or not self.current_tool:
-            return
-        values = self.form.values()
-        error = self.current_tool.validate(values)
-        if error:
-            QMessageBox.warning(self, tr("msg.check_options"), error)
-            return
-        header = tr("run.preview_header" if dry_run else "run.header",
-                    tool=tr(self.current_tool.name_key))
         tool = self.current_tool
+        values = self.checked_values(lambda values: tool.validate(values))
+        if values is None:
+            return
+        header = tr("run.preview_header" if dry_run else "run.header", tool=tr(tool.name_key))
         self.start_job(header, lambda ctx: tool.run(values, ctx), dry_run)
 
     def start_analysis(self, list_key: str):
         """Fills a tool's file list by running its analyze() in the background."""
-        if self.worker or not self.current_tool:
-            return
-        values = self.form.values()
-        error = self.current_tool.validate_analyze(values)
-        if error:
-            QMessageBox.warning(self, tr("msg.check_options"), error)
-            return
-        header = tr("run.analyze_header", tool=tr(self.current_tool.name_key))
         tool = self.current_tool
+        values = self.checked_values(lambda values: tool.validate_analyze(values))
+        if values is None:
+            return
+        header = tr("run.analyze_header", tool=tr(tool.name_key))
         self.start_job(header, lambda ctx: tool.analyze(values, ctx), dry_run=True,
                        list_key=list_key)
+
+    def checked_values(self, validate):
+        """The form's values, or None (after showing the problem) if they cannot be used."""
+        if self.worker or not self.current_tool:
+            return None
+        values = self.form.values()
+        problem = validate(values)
+        if problem:
+            QMessageBox.warning(self, tr("msg.check_options"), problem)
+            return None
+        return values
 
     def start_job(self, header: str, job, dry_run: bool, list_key: str = ""):
         self.store_tool_values()
@@ -322,11 +324,15 @@ def main():
     tools, errors = load_tools()
 
     # Build check: CUTLERY_SELFTEST=<file> writes the loaded tools there and exits.
-    selftest = os.environ.get("CUTLERY_SELFTEST")
-    if selftest:
-        Path(selftest).write_text(
-            "tools: " + ", ".join(t.id for t in tools) + "\nerrors: " + str(len(errors)) + "\n"
-            + "\n".join(errors) + f"\nlanguage test: {tr('btn.run')}\n", encoding="utf-8")
+    selftest_file = os.environ.get("CUTLERY_SELFTEST")
+    if selftest_file:
+        report = [
+            "tools: " + ", ".join(tool.id for tool in tools),
+            f"errors: {len(errors)}",
+            *errors,
+            f"language test: {tr('btn.run')}",
+        ]
+        Path(selftest_file).write_text("\n".join(report) + "\n", encoding="utf-8")
         sys.exit(0)
 
     window = MainWindow(tools, settings, errors)

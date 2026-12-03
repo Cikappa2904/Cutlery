@@ -8,7 +8,7 @@ from pathlib import Path
 
 from core import i18n
 from core.base_tool import RunContext
-from tools.strip_c2pa import PNG_SIG, StripC2PA, clean_png
+from tools.strip_c2pa import PNG_SIGNATURE, StripC2PA, clean_png
 
 
 def chunk(ctype: bytes, data: bytes) -> bytes:
@@ -20,7 +20,7 @@ def make_png(extra_chunks=()) -> bytes:
     """A valid 1x1 grey PNG, with optional extra chunks before the image data."""
     ihdr = chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
     idat = chunk(b"IDAT", zlib.compress(b"\x00\x80"))
-    return PNG_SIG + ihdr + b"".join(extra_chunks) + idat + chunk(b"IEND", b"")
+    return PNG_SIGNATURE + ihdr + b"".join(extra_chunks) + idat + chunk(b"IEND", b"")
 
 
 C2PA_CHUNK = chunk(b"caBX", b"jumbf c2pa manifest bytes")

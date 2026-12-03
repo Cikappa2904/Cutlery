@@ -23,7 +23,7 @@ from core.i18n import tr
 from core.prproj import read_media
 from core.util import format_size
 
-CHUNK = 8 * 1024 * 1024  # copy in 8 MB pieces, so Cancel and progress stay responsive
+CHUNK_SIZE = 8 * 1024 * 1024  # copy in 8 MB pieces, so Cancel and progress stay responsive
 MEDIA_FOLDER = "File di montaggio"  # same name in every language: it is the team's convention
 
 
@@ -32,16 +32,16 @@ class Cancelled(Exception):
 
 
 def plan_names(paths: list) -> dict:
-    """Destination name for each source path. Repeated names get _001, _002..."""
+    """Name in the media folder for each source path. Repeated names get _001, _002..."""
     taken = set()
     names = {}
     for path in sorted(paths, key=lambda p: Path(p).name.lower()):
         source = Path(path)
         name = source.name
-        n = 1
+        number = 1
         while name.lower() in taken:
-            name = f"{source.stem}_{n:03d}{source.suffix}"
-            n += 1
+            name = f"{source.stem}_{number:03d}{source.suffix}"
+            number += 1
         taken.add(name.lower())
         names[path] = name
     return names
@@ -71,10 +71,9 @@ class ProjectCollector(Tool):
         problem = self.validate_analyze(values)
         if problem:
             return problem
-        project = Path(values["project"])
         if not values.get("destination") or not Path(values["destination"]).is_dir():
             return tr("collect.err_destination")
-        return self._conflict(Path(values["destination"]), project)
+        return self._conflict(Path(values["destination"]), Path(values["project"]))
 
     # --- Analysis ----------------------------------------------------------------------
 
@@ -92,10 +91,10 @@ class ProjectCollector(Tool):
                 notes.append(tr("collect.note_proxy"))
             entries.append(FileEntry(media.path, media.size, ", ".join(notes), media.exists, tags))
 
-        available = [e for e in entries if e.available]
-        ctx.log(tr("collect.found", n=len(entries), size=format_size(sum(e.size for e in available)),
-                   unused=sum("unused" in e.tags for e in entries)))
-        missing = [e for e in entries if not e.available]
+        found_size = sum(entry.size for entry in entries if entry.available)
+        unused = sum("unused" in entry.tags for entry in entries)
+        ctx.log(tr("collect.found", n=len(entries), size=format_size(found_size), unused=unused))
+        missing = [entry for entry in entries if not entry.available]
         if missing:
             ctx.log(tr("collect.missing_title", n=len(missing)))
             for entry in missing:
@@ -115,70 +114,63 @@ class ProjectCollector(Tool):
 
     def run(self, values, ctx):
         project = Path(values["project"])
-        if values.get("files") is None:
-            # No analysis in the window: analyze now and take what the options say.
-            entries = self.analyze(values, ctx)
-            sources = [e.path for e in entries if self.is_selected(e, values)]
-            ctx.log("")
-        else:
-            sources = [p for p in values["files"] if os.path.isfile(p)]
-
-        sizes = {p: os.path.getsize(p) for p in sources}
-        names = plan_names(sources)
-        renamed = [p for p in sources if names[p] != Path(p).name]
-        total = sum(sizes.values()) + project.stat().st_size
         destination = Path(values["destination"])
-        free = shutil.disk_usage(destination).free
-        media_folder = destination / MEDIA_FOLDER
-        project_copy = destination / project.name
-
         conflict = self._conflict(destination, project)
         if conflict:
             ctx.log(conflict)
             return
+
+        if values.get("files") is None:
+            # No analysis in the window: analyze now and take what the options say.
+            entries = self.analyze(values, ctx)
+            sources = [entry.path for entry in entries if self.is_selected(entry, values)]
+            ctx.log("")
+        else:
+            sources = [path for path in values["files"] if os.path.isfile(path)]
+
+        sizes = {source: os.path.getsize(source) for source in sources}
+        names = plan_names(sources)
+        renamed = {source for source in sources if names[source] != Path(source).name}
+        project_size = project.stat().st_size
+        total_size = sum(sizes.values()) + project_size
+        free_space = shutil.disk_usage(destination).free
+        media_folder = destination / MEDIA_FOLDER
+        project_copy = destination / project.name
+
         ctx.log(tr("collect.destination", project=project_copy, media=media_folder))
-        ctx.log(tr("collect.plan", n=len(sources), size=format_size(total), free=format_size(free)))
-        if total > free:
-            ctx.log(tr("collect.no_space", size=format_size(total), free=format_size(free)))
+        ctx.log(tr("collect.plan", n=len(sources), size=format_size(total_size),
+                   free=format_size(free_space)))
+        if total_size > free_space:
+            ctx.log(tr("collect.no_space", size=format_size(total_size), free=format_size(free_space)))
             return
 
         if ctx.dry_run:
-            for source in sorted(sources, key=lambda p: sizes[p], reverse=True):
+            for source in sorted(sources, key=lambda s: sizes[s], reverse=True):
                 key = "collect.would_rename" if source in renamed else "collect.would_copy"
                 ctx.log(tr(key, source=source, name=names[source], size=format_size(sizes[source])))
-            self._log_renamed(renamed, names, ctx)
+            self._log_renamed(sources, renamed, names, ctx)
             ctx.log("")
             ctx.log(tr("collect.preview_done"))
             return
 
+        progress = _ByteProgress(total_size, ctx)
         media_folder.mkdir()
-        done_bytes = 0
-        last_step = -1
-
-        def advance(n):
-            nonlocal done_bytes, last_step
-            done_bytes += n
-            step = int(done_bytes * 1000 / max(total, 1))
-            if step != last_step:  # only when the bar actually moves
-                last_step = step
-                ctx.progress(step, 1000)
-
         shutil.copy2(project, project_copy)  # byte for byte, nothing inside is changed
-        advance(project.stat().st_size)
+        progress.add(project_size)
 
-        copied, errors = 0, 0
+        copied = errors = 0
         try:
-            for source in sorted(sources, key=lambda p: names[p].lower()):
-                dest = media_folder / names[source]
+            for source in sorted(sources, key=lambda s: names[s].lower()):
+                target = media_folder / names[source]
                 try:
-                    self._copy(Path(source), dest, ctx, advance)
-                    if dest.stat().st_size != sizes[source]:
+                    _copy_file(Path(source), target, ctx, progress)
+                    if target.stat().st_size != sizes[source]:
                         raise OSError(tr("collect.size_mismatch"))
                 except Cancelled:
                     raise
-                except Exception as e:
+                except Exception as error:
                     errors += 1
-                    ctx.log(tr("collect.error", source=source, error=e))
+                    ctx.log(tr("collect.error", source=source, error=error))
                     continue
                 copied += 1
                 if source in renamed:
@@ -189,31 +181,19 @@ class ProjectCollector(Tool):
             ctx.log(tr("collect.stopped"))
             return
 
-        self._log_renamed(renamed, names, ctx)
+        self._log_renamed(sources, renamed, names, ctx)
         ctx.log("")
-        ctx.log(tr("collect.done", n=copied, size=format_size(total), folder=destination))
+        ctx.log(tr("collect.done", n=copied, size=format_size(total_size), folder=destination))
         if errors:
             ctx.log(tr("collect.done_errors", errors=errors))
 
-    def _copy(self, source: Path, dest: Path, ctx, advance):
-        try:
-            with open(source, "rb") as fin, open(dest, "wb") as fout:
-                while chunk := fin.read(CHUNK):
-                    if ctx.cancelled:
-                        raise Cancelled()
-                    fout.write(chunk)
-                    advance(len(chunk))
-            shutil.copystat(source, dest)
-        except BaseException:
-            dest.unlink(missing_ok=True)  # never leave half-copied files behind
-            raise
-
-    def _log_renamed(self, renamed, names, ctx):
+    def _log_renamed(self, sources, renamed, names, ctx):
         if renamed:
             ctx.log("")
             ctx.log(tr("collect.renamed_title", n=len(renamed)))
-            for source in renamed:
-                ctx.log(f"  {Path(source).name}  ->  {names[source]}   ({source})")
+            for source in sources:
+                if source in renamed:
+                    ctx.log(f"  {Path(source).name}  ->  {names[source]}   ({source})")
 
     def _conflict(self, destination: Path, project: Path):
         """Error message if the destination already holds what we would create."""
@@ -221,3 +201,36 @@ class ProjectCollector(Tool):
             if existing.exists():
                 return tr("collect.err_exists", name=existing.name)
         return None
+
+
+class _ByteProgress:
+    """Turns copied bytes into progress bar steps (per mille), updating
+    the bar only when it actually moves."""
+
+    def __init__(self, total_bytes: int, ctx):
+        self.total_bytes = max(total_bytes, 1)
+        self.done_bytes = 0
+        self.last_step = -1
+        self.ctx = ctx
+
+    def add(self, byte_count: int):
+        self.done_bytes += byte_count
+        step = self.done_bytes * 1000 // self.total_bytes
+        if step != self.last_step:
+            self.last_step = step
+            self.ctx.progress(step, 1000)
+
+
+def _copy_file(source: Path, target: Path, ctx, progress: _ByteProgress):
+    """Copies in chunks, so it can stop on Cancel. A half-copied file is deleted."""
+    try:
+        with open(source, "rb") as source_file, open(target, "wb") as target_file:
+            while chunk := source_file.read(CHUNK_SIZE):
+                if ctx.cancelled:
+                    raise Cancelled()
+                target_file.write(chunk)
+                progress.add(len(chunk))
+        shutil.copystat(source, target)
+    except BaseException:
+        target.unlink(missing_ok=True)  # never leave half-copied files behind
+        raise

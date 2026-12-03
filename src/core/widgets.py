@@ -31,35 +31,43 @@ def menu_icon(color: QColor, size: int = 16) -> QIcon:
     return QIcon(pixmap)
 
 
+FLAG_COLORS = {
+    "it": ("#009246", "#FFFFFF", "#CE2B37"),          # green, white, red
+    "en": ("#012169", "#FFFFFF", "#C8102E"),          # blue, white, red (United Kingdom)
+}
+
+
 def _flag_pixmap(code: str, width: int, height: int) -> QPixmap:
     """Draws a small flag (drawn rather than emoji: Windows shows emoji flags as letters).
     To add a language, add its flag here; unknown codes get a grey box."""
     w, h = width * 2, height * 2  # drawn at 2x for HiDPI screens
     pixmap = QPixmap(w, h)
     pixmap.fill(Qt.transparent)
-    p = QPainter(pixmap)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setClipRect(0, 0, w, h)
-    if code == "it":
-        for i, color in enumerate(("#009246", "#FFFFFF", "#CE2B37")):
-            p.fillRect(round(i * w / 3), 0, round(w / 3) + 1, h, QColor(color))
-    elif code == "en":  # United Kingdom (simplified Union Jack)
-        p.fillRect(0, 0, w, h, QColor("#012169"))
-        for color, thickness in (("#FFFFFF", h / 5), ("#C8102E", h / 12)):
-            p.setPen(QPen(QColor(color), thickness))
-            p.drawLine(0, 0, w, h)
-            p.drawLine(0, h, w, 0)
-        p.fillRect(round(w / 2 - h / 6), 0, round(h / 3), h, QColor("#FFFFFF"))
-        p.fillRect(0, round(h / 3), w, round(h / 3), QColor("#FFFFFF"))
-        p.fillRect(round(w / 2 - h / 10), 0, round(h / 5), h, QColor("#C8102E"))
-        p.fillRect(0, round(h / 2 - h / 10), w, round(h / 5), QColor("#C8102E"))
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setClipRect(0, 0, w, h)
+
+    if code == "it":  # three vertical bands
+        for band, color in enumerate(FLAG_COLORS["it"]):
+            painter.fillRect(round(band * w / 3), 0, round(w / 3) + 1, h, QColor(color))
+    elif code == "en":  # simplified Union Jack
+        blue, white, red = (QColor(c) for c in FLAG_COLORS["en"])
+        painter.fillRect(0, 0, w, h, blue)
+        for color, thickness in ((white, h / 5), (red, h / 12)):  # diagonal crosses
+            painter.setPen(QPen(color, thickness))
+            painter.drawLine(0, 0, w, h)
+            painter.drawLine(0, h, w, 0)
+        for color, thickness in ((white, h / 3), (red, h / 5)):   # straight crosses
+            painter.fillRect(round(w / 2 - thickness / 2), 0, round(thickness), h, color)
+            painter.fillRect(0, round(h / 2 - thickness / 2), w, round(thickness), color)
     else:
-        p.fillRect(0, 0, w, h, QColor("#888888"))
-    p.setClipping(False)
-    p.setPen(QPen(QColor(0, 0, 0, 90), 1))
-    p.setBrush(Qt.NoBrush)
-    p.drawRect(0, 0, w - 1, h - 1)
-    p.end()
+        painter.fillRect(0, 0, w, h, QColor("#888888"))
+
+    painter.setClipping(False)  # thin border, so white bands show on light themes
+    painter.setPen(QPen(QColor(0, 0, 0, 90), 1))
+    painter.setBrush(Qt.NoBrush)
+    painter.drawRect(0, 0, w - 1, h - 1)
+    painter.end()
     pixmap.setDevicePixelRatio(2)
     return pixmap
 
@@ -70,10 +78,10 @@ def flag_icon(code: str, width: int = 24, height: int = 16) -> QIcon:
     faded = QPixmap(full.size())
     faded.setDevicePixelRatio(2)
     faded.fill(Qt.transparent)
-    p = QPainter(faded)
-    p.setOpacity(0.4)
-    p.drawPixmap(0, 0, full)
-    p.end()
+    painter = QPainter(faded)
+    painter.setOpacity(0.4)
+    painter.drawPixmap(0, 0, full)
+    painter.end()
     icon = QIcon()
     icon.addPixmap(full, QIcon.Normal, QIcon.On)
     icon.addPixmap(faded, QIcon.Normal, QIcon.Off)
@@ -201,8 +209,8 @@ class FileListField(QWidget):
         self.tree.clear()
         self.summary.setText(tr("list.hint"))
 
-    def set_entries(self, entries: list, selected):
-        """selected(entry) -> bool tells which rows start ticked."""
+    def set_entries(self, entries: list, is_ticked):
+        """is_ticked(entry) -> bool tells which rows start ticked."""
         self.entries = sorted(entries, key=lambda e: (e.size or 0), reverse=True)
         self.tree.blockSignals(True)
         self.tree.clear()
@@ -218,20 +226,20 @@ class FileListField(QWidget):
             item.setFlags(flags)
             self.tree.addTopLevelItem(item)
         self.tree.blockSignals(False)
-        self.reapply(selected)
+        self.update_ticks(is_ticked)
 
-    def reapply(self, selected):
+    def update_ticks(self, is_ticked):
         """Recomputes which rows are ticked (e.g. after an option changed)."""
         self.tree.blockSignals(True)
         for item in self._items():
             entry = item.data(self.COL_NAME, Qt.UserRole)
-            on = entry.available and selected(entry)
-            item.setCheckState(self.COL_NAME, Qt.Checked if on else Qt.Unchecked)
+            ticked = entry.available and is_ticked(entry)
+            item.setCheckState(self.COL_NAME, Qt.Checked if ticked else Qt.Unchecked)
         self.tree.blockSignals(False)
         self.update_summary()
 
     def set_all(self, checked: bool):
-        self.reapply(lambda entry: checked)
+        self.update_ticks(lambda entry: checked)
 
     def _items(self):
         return [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
@@ -266,16 +274,14 @@ class OptionsForm(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         for opt in self.options:
-            if isinstance(opt, FolderOption):
-                placeholder = tr("opt.optional") if opt.optional else ""
-                field = PathField(placeholder=placeholder)
+            if isinstance(opt, (FolderOption, FileOption)):
+                is_file = isinstance(opt, FileOption)
+                optional = not is_file and opt.optional
+                field = PathField(pick_file=is_file,
+                                  file_filter=opt.file_filter if is_file else "",
+                                  placeholder=tr("opt.optional") if optional else "")
                 field.set_value(values.get(opt.key, opt.default))
-                field.changed.connect(lambda k=opt.key: self._on_path_changed(k))
-                layout.addRow(tr(opt.label_key), field)
-            elif isinstance(opt, FileOption):
-                field = PathField(pick_file=True, file_filter=opt.file_filter)
-                field.set_value(values.get(opt.key, opt.default))
-                field.changed.connect(lambda k=opt.key: self._on_path_changed(k))
+                field.changed.connect(self._on_path_changed)
                 layout.addRow(tr(opt.label_key), field)
             elif isinstance(opt, CheckOption):
                 field = QCheckBox(tr(opt.label_key))
@@ -311,7 +317,7 @@ class OptionsForm(QWidget):
     def _lists(self):
         return [f for f in self.fields.values() if isinstance(f, FileListField)]
 
-    def _on_path_changed(self, key):
+    def _on_path_changed(self):
         # A different file or folder makes the analysis out of date.
         for file_list in self._lists():
             file_list.clear()
@@ -321,7 +327,7 @@ class OptionsForm(QWidget):
         values = self.values()
         for file_list in self._lists():
             if file_list.entries is not None:
-                file_list.reapply(lambda entry: self.tool.is_selected(entry, values))
+                file_list.update_ticks(lambda entry: self.tool.is_selected(entry, values))
 
     def set_file_list(self, key: str, entries: list):
         values = self.values()
@@ -342,38 +348,35 @@ class OptionsForm(QWidget):
         return result
 
     def values_to_save(self) -> dict:
-        values = self.values()
-        for opt in self.options:
-            if not getattr(opt, "persist", True):
-                values.pop(opt.key, None)
-        return values
+        """Like values(), without the file lists (they are never saved)."""
+        return {key: value for key, value in self.values().items()
+                if not isinstance(self.fields[key], FileListField)}
 
     def drop_hint(self) -> str:
         """Text of the drop zone, based on the first option that accepts drops:
         "Drop a .prproj file here" or "Drop a folder here"."""
-        for opt in self.options:
-            if not getattr(opt, "accepts_drop", False):
-                continue
+        for opt in self._drop_options():
             if isinstance(opt, FileOption):
-                return tr("drop.hint_file", ext=" / ".join(opt.extensions) or "")
-            if isinstance(opt, FolderOption):
-                return tr("drop.hint_folder")
+                return tr("drop.hint_file", ext=" / ".join(opt.extensions))
+            return tr("drop.hint_folder")
         return ""
+
+    def _drop_options(self):
+        return [opt for opt in self.options
+                if isinstance(opt, (FileOption, FolderOption)) and opt.accepts_drop]
 
     def accept_drop(self, paths: list):
         """Puts dropped items in the fields that accept drops:
         a matching file in a FileOption, a folder in the first FolderOption."""
         paths = [Path(p) for p in paths]
-        for opt in self.options:
-            if not getattr(opt, "accepts_drop", False):
-                continue
+        for opt in self._drop_options():
             if isinstance(opt, FileOption):
                 match = next((p for p in paths if p.is_file() and (
                     not opt.extensions or p.suffix.lower() in opt.extensions)), None)
                 if match:
                     self.fields[opt.key].set_value(str(match))
                     return
-            elif isinstance(opt, FolderOption):
+            else:
                 folder = paths[0] if paths[0].is_dir() else paths[0].parent
                 self.fields[opt.key].set_value(str(folder))
                 return

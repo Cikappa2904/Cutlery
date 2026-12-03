@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 # --- Options -----------------------------------------------------------------
 # Each option becomes a row in the tool's panel. `key` is the name used in
 # `values` passed to run(); `label_key` is the translation key of its label.
+# `depends_on` is the key of a CheckOption: the row is shown only when it is ticked.
 
 @dataclass
 class FolderOption:
@@ -32,7 +33,7 @@ class FolderOption:
     default: str = ""
     optional: bool = False       # if True, the field may be left empty
     accepts_drop: bool = True    # a folder dropped on the panel fills this field
-    depends_on: str = ""         # key of a CheckOption that enables this field
+    depends_on: str = ""
 
 
 @dataclass
@@ -44,29 +45,6 @@ class FileOption:
     default: str = ""
     accepts_drop: bool = True    # a matching file dropped on the panel fills this field
     depends_on: str = ""
-
-
-@dataclass
-class FileListOption:
-    """A list of files with checkboxes, filled by the tool's analyze() method.
-
-    Its value is None until the user presses "Analyze", then the list of
-    ticked paths. It is never saved in the settings.
-    """
-    key: str
-    label_key: str
-    depends_on: str = ""
-    persist: bool = False
-
-
-@dataclass
-class FileEntry:
-    """One row of a FileListOption."""
-    path: str
-    size: int | None = None      # bytes; None when the file is missing
-    note: str = ""               # short text shown in the "Notes" column
-    available: bool = True       # False = missing, cannot be ticked
-    tags: set = field(default_factory=set)  # free labels the tool uses in is_selected()
 
 
 @dataclass
@@ -84,6 +62,28 @@ class ChoiceOption:
     choices: list = field(default_factory=list)  # [(value, label_key), ...]
     default: str = ""
     depends_on: str = ""
+
+
+@dataclass
+class FileListOption:
+    """A list of files with checkboxes, filled by the tool's analyze() method.
+
+    Its value is None until the user presses "Analyze", then the list of
+    ticked paths. It is never saved in the settings.
+    """
+    key: str
+    label_key: str
+    depends_on: str = ""
+
+
+@dataclass
+class FileEntry:
+    """One row of a FileListOption."""
+    path: str
+    size: int | None = None      # bytes; None when the file is missing
+    note: str = ""               # short text shown in the "Notes" column
+    available: bool = True       # False = missing, cannot be ticked
+    tags: set = field(default_factory=set)  # free labels the tool uses in is_selected()
 
 
 # --- Run context ---------------------------------------------------------------
@@ -124,9 +124,9 @@ class ConsoleContext(RunContext):
 
 class Tool:
     id = ""               # unique, used for settings (never change it once released)
-    name_key = ""         # translation key of the name shown in the menu
+    name_key = ""         # translation key of the name shown in the tool list
     description_key = ""  # translation key of the short description
-    options: list = []    # list of FolderOption / CheckOption / ChoiceOption
+    options: list = []    # the options above, in the order they appear in the panel
 
     def validate(self, values: dict) -> str | None:
         """Return an error message to show before running, or None if all is fine."""

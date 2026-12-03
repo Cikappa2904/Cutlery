@@ -50,7 +50,6 @@ SPECIAL_VALUES = {(LUMETRI_SELECTOR, "UpperBound"): "18446744073709551615"}
 
 class ConversionError(Exception):
     """args[0] is a short code: invalid, no_version, not_older, check_failed."""
-    pass
 
 
 @dataclass
@@ -79,7 +78,7 @@ def _unpack(data: bytes):
         data = gzip.decompress(data)
     try:
         text = data.decode("utf-8")
-    except UnicodeDecodeError as e:
+    except UnicodeDecodeError:
         raise ConversionError("invalid")
     if "<PremiereData" not in text[:500]:
         raise ConversionError("invalid")
@@ -102,35 +101,38 @@ def _project_version(text: str):
     return matches[0]
 
 
-def _add_missing_bounds(block: str):
-    """Returns (new block, number of fields added) for one VideoComponentParam."""
-    missing = [field for field in NEUTRAL_VALUES if f"<{field}>" not in block]
+def _add_missing_bounds(param: str):
+    """Returns (new text, number of fields added) for one <VideoComponentParam>."""
+    missing = [field for field in NEUTRAL_VALUES if f"<{field}>" not in param]
     if not missing:
-        return block, 0
-    class_id = CLASS_ID.search(block[:block.index(">")])
-    class_id = class_id.group(1) if class_id else ""
-    closing = CLOSING.search(block)
-    child = CHILD_SEPARATOR.search(block)
-    separator = child.group(1) if child else closing.group(1) + "\t"
+        return param, 0
+    opening_tag = param[:param.index(">")]
+    class_match = CLASS_ID.search(opening_tag)
+    class_id = class_match.group(1) if class_match else ""
+    closing = CLOSING.search(param)
+    # New lines get the same indentation as the parameter's other children
+    child = CHILD_SEPARATOR.search(param)
+    line_start = child.group(1) if child else closing.group(1) + "\t"
     added = "".join(
-        f"{separator}<{field}>{SPECIAL_VALUES.get((class_id, field), NEUTRAL_VALUES[field])}</{field}>"
+        f"{line_start}<{field}>{SPECIAL_VALUES.get((class_id, field), NEUTRAL_VALUES[field])}</{field}>"
         for field in missing)
-    return block[:closing.start()] + added + block[closing.start():], len(missing)
+    return param[:closing.start()] + added + param[closing.start():], len(missing)
 
 
-def _reconstruct(text: str):
-    """Adds the missing bounds to every effect parameter. Returns (text, fields, params)."""
-    fields = params = 0
+def _add_all_missing_bounds(text: str):
+    """Adds the missing bounds to every effect parameter.
+    Returns (new text, fields added, parameters changed)."""
+    fields_added = params_fixed = 0
 
     def fix(match):
-        nonlocal fields, params
-        block, n = _add_missing_bounds(match.group(0))
-        if n:
-            fields += n
-            params += 1
-        return block
+        nonlocal fields_added, params_fixed
+        param, added = _add_missing_bounds(match.group(0))
+        if added:
+            fields_added += added
+            params_fixed += 1
+        return param
 
-    return VIDEO_PARAM.sub(fix, text), fields, params
+    return VIDEO_PARAM.sub(fix, text), fields_added, params_fixed
 
 
 def downgrade(data: bytes, target_version: int) -> ConversionResult:
@@ -140,23 +142,23 @@ def downgrade(data: bytes, target_version: int) -> ConversionResult:
     source_version = int(match.group(2))
     if target_version >= source_version:
         raise ConversionError("not_older")
+    # From a lean project (2026+) to a version that needs the full one
+    needs_bounds = source_version > LAST_DENSE_VERSION >= target_version
 
     text = text[:match.start(2)] + str(target_version) + text[match.end(2):]
-    fields = params = 0
-    if source_version > LAST_DENSE_VERSION >= target_version:
-        before = len(text)
-        text, fields, params = _reconstruct(text)
-        if fields and len(text) <= before:
-            raise ConversionError("check_failed")
+    fields_added = params_fixed = 0
+    if needs_bounds:
+        text, fields_added, params_fixed = _add_all_missing_bounds(text)
 
     # Checks before anything is written
     if int(_project_version(text).group(2)) != target_version:
         raise ConversionError("check_failed")
-    if source_version > LAST_DENSE_VERSION >= target_version and _reconstruct(text)[1]:
-        raise ConversionError("check_failed")
+    if needs_bounds and _add_all_missing_bounds(text)[1]:
+        raise ConversionError("check_failed")  # a second pass must find nothing left
     try:
         ET.fromstring(text.encode("utf-8"))
-    except ET.ParseError as e:
+    except ET.ParseError:
         raise ConversionError("check_failed")
 
-    return ConversionResult(_pack(text, header), source_version, target_version, fields, params)
+    return ConversionResult(_pack(text, header), source_version, target_version,
+                            fields_added, params_fixed)

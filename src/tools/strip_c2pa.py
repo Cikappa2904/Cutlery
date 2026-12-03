@@ -19,13 +19,14 @@ from pathlib import Path
 
 from core.base_tool import CheckOption, FolderOption, Tool
 from core.i18n import tr
+from core.util import unused_path
 
 # Names kept from the original script, so existing backups look the same.
 BACKUP_FOLDER_SUFFIX = "_originali_c2pa"
 BACKUP_FILE_SUFFIX = "_originale"
 TMP_SUFFIX = ".c2pa_tmp"
 
-PNG_SIG = b"\x89PNG\r\n\x1a\n"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 # caBX = official C2PA chunk in PNG files.
 DROP_CHUNKS = {b"caBX"}
@@ -36,69 +37,50 @@ MARKERS = (b"c2pa", b"C2PA", b"jumbf", b"provenance", b"contentcredentials")
 
 # --- PNG cleaning (same logic as pulisci_c2pa_png.py) ----------------------------
 
-def text_has_c2pa(ctype: bytes, data: bytes) -> bool:
-    payload = data
-    if ctype == b"zTXt":
+def text_has_c2pa(chunk_type: bytes, data: bytes) -> bool:
+    """Whether a text chunk mentions C2PA (compressed text is unpacked first)."""
+    text = data
+    if chunk_type == b"zTXt":
         try:
-            sep = data.index(b"\x00")
-            payload = data[:sep] + zlib.decompress(data[sep + 2:])
+            # keyword\0 method compressed-text
+            keyword_end = data.index(b"\x00")
+            text = data[:keyword_end] + zlib.decompress(data[keyword_end + 2:])
+        except Exception:
+            pass  # unreadable: search the raw bytes
+    elif chunk_type == b"iTXt":
+        try:
+            # keyword\0 compressed-flag method language\0 translated-keyword\0 text
+            keyword_end = data.index(b"\x00")
+            compressed = data[keyword_end + 1] == 1
+            rest = data[keyword_end + 3:]
+            rest = rest[rest.index(b"\x00") + 1:]  # skip language
+            rest = rest[rest.index(b"\x00") + 1:]  # skip translated keyword
+            text = data[:keyword_end] + (zlib.decompress(rest) if compressed else rest)
         except Exception:
             pass
-    elif ctype == b"iTXt":
-        try:
-            # keyword\0 flag method lang\0 transkw\0 text
-            kw_end = data.index(b"\x00")
-            flag = data[kw_end + 1]
-            rest = data[kw_end + 3:]
-            rest = rest[rest.index(b"\x00") + 1:]
-            rest = rest[rest.index(b"\x00") + 1:]
-            payload = data[:kw_end] + (zlib.decompress(rest) if flag == 1 else rest)
-        except Exception:
-            pass
-    return any(m in payload for m in MARKERS)
+    return any(marker in text for marker in MARKERS)
 
 
 def clean_png(data: bytes):
     """Returns (cleaned bytes, list of removed chunk names)."""
-    if not data.startswith(PNG_SIG):
+    if not data.startswith(PNG_SIGNATURE):
         raise ValueError(tr("strip_c2pa.err_not_png"))
-    out = bytearray(PNG_SIG)
+    cleaned = bytearray(PNG_SIGNATURE)
     removed = []
-    pos = len(PNG_SIG)
-    while pos < len(data):
-        if pos + 8 > len(data):
-            break
-        length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
-        end = pos + 12 + length
-        chunk = data[pos:end]
-        cdata = data[pos + 8:pos + 8 + length]
-        if ctype in DROP_CHUNKS or (ctype in TEXT_CHUNKS and text_has_c2pa(ctype, cdata)):
-            removed.append(ctype.decode("latin-1"))
+    position = len(PNG_SIGNATURE)
+    # Each chunk: 4-byte length, 4-byte type, data, 4-byte CRC
+    while position + 8 <= len(data):
+        length, chunk_type = struct.unpack(">I4s", data[position:position + 8])
+        chunk_end = position + 12 + length
+        chunk_data = data[position + 8:position + 8 + length]
+        if chunk_type in DROP_CHUNKS or (chunk_type in TEXT_CHUNKS and text_has_c2pa(chunk_type, chunk_data)):
+            removed.append(chunk_type.decode("latin-1"))
         else:
-            out += chunk
-        pos = end
-        if ctype == b"IEND":
+            cleaned += data[position:chunk_end]
+        position = chunk_end
+        if chunk_type == b"IEND":
             break
-    return bytes(out), removed
-
-
-def unique_path(p: Path) -> Path:
-    if not p.exists():
-        return p
-    i = 2
-    while True:
-        candidate = p.with_name(f"{p.stem}_{i}{p.suffix}")
-        if not candidate.exists():
-            return candidate
-        i += 1
-
-
-def is_inside(path: Path, folder: Path) -> bool:
-    try:
-        path.relative_to(folder)
-        return True
-    except ValueError:
-        return False
+    return bytes(cleaned), removed
 
 
 # --- The tool ----------------------------------------------------------------------
@@ -131,8 +113,8 @@ class StripC2PA(Tool):
         backup_root = backup_parent / f"{root.name}{BACKUP_FOLDER_SUFFIX}"
 
         files = sorted(
-            f for f in root.rglob("*")
-            if f.is_file() and f.suffix.lower() == ".png" and not is_inside(f, backup_root)
+            path for path in root.rglob("*")
+            if path.is_file() and path.suffix.lower() == ".png" and not path.is_relative_to(backup_root)
         )
 
         ctx.log(tr("strip_c2pa.start", folder=root))
@@ -147,10 +129,11 @@ class StripC2PA(Tool):
                 break
             ctx.progress(index, len(files))
             try:
-                cleaned += self.process(path, root, backup_root if backup else None, ctx)
-            except Exception as e:
+                if self.clean_file(path, root, backup_root if backup else None, ctx):
+                    cleaned += 1
+            except Exception as error:
                 errors += 1
-                ctx.log(tr("strip_c2pa.error", file=path.relative_to(root), error=e))
+                ctx.log(tr("strip_c2pa.error", file=path.relative_to(root), error=error))
         else:
             ctx.progress(len(files), len(files))
 
@@ -161,18 +144,18 @@ class StripC2PA(Tool):
             summary += " " + tr("strip_c2pa.summary_errors", errors=errors)
         ctx.log(summary)
 
-    def process(self, path: Path, root: Path, backup_root, ctx) -> int:
-        """Cleans one file. Returns 1 if it had C2PA, 0 otherwise."""
-        rel = path.relative_to(root)
+    def clean_file(self, path: Path, root: Path, backup_root, ctx) -> bool:
+        """Cleans one file. Returns True if it had C2PA."""
+        relative = path.relative_to(root)
         cleaned, removed = clean_png(path.read_bytes())
         if not removed:
-            ctx.log(tr("strip_c2pa.nothing", file=rel))
-            return 0
+            ctx.log(tr("strip_c2pa.nothing", file=relative))
+            return False
         chunks = ", ".join(removed)
 
         if ctx.dry_run:
-            ctx.log(tr("strip_c2pa.would_clean", file=rel, chunks=chunks))
-            return 1
+            ctx.log(tr("strip_c2pa.would_clean", file=relative, chunks=chunks))
+            return True
 
         # 1) write the cleaned version to a temporary file next to the original
         tmp = path.with_name(path.name + TMP_SUFFIX)
@@ -181,23 +164,23 @@ class StripC2PA(Tool):
         if backup_root is None:
             # 2) no backup: replace the original directly
             os.replace(tmp, path)
-            ctx.log(tr("strip_c2pa.cleaned", file=rel, chunks=chunks))
-            return 1
+            ctx.log(tr("strip_c2pa.cleaned", file=relative, chunks=chunks))
+            return True
 
         # 2) move the original to the backup folder, renamed
-        dest_dir = backup_root / rel.parent
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = unique_path(dest_dir / f"{path.stem}{BACKUP_FILE_SUFFIX}{path.suffix}")
+        backup_dir = backup_root / relative.parent
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup = unused_path(backup_dir / f"{path.stem}{BACKUP_FILE_SUFFIX}{path.suffix}", separator="_")
         try:
-            shutil.move(str(path), str(dest))
+            shutil.move(str(path), str(backup))
         except Exception:
             tmp.unlink(missing_ok=True)
             raise
         # 3) put the cleaned version in place of the original (same name)
         os.replace(tmp, path)
-        ctx.log(tr("strip_c2pa.cleaned_backup", file=rel, chunks=chunks,
-                   dest=dest.relative_to(backup_root.parent)))
-        return 1
+        ctx.log(tr("strip_c2pa.cleaned_backup", file=relative, chunks=chunks,
+                   dest=backup.relative_to(backup_root.parent)))
+        return True
 
 
 # --- Command line -------------------------------------------------------------------
