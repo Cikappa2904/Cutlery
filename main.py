@@ -10,8 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QLocale, Qt
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtCore import QLocale, QSize, Qt
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
@@ -23,7 +22,7 @@ from core.i18n import tr
 from core.log_window import LogWindow
 from core.settings import Settings
 from core.tool_loader import load_tools
-from core.widgets import DropZone, OptionsForm, menu_icon
+from core.widgets import DropZone, OptionsForm, flag_icon, menu_icon
 from core.worker import ToolWorker
 
 
@@ -49,18 +48,20 @@ class MainWindow(QMainWindow):
 
     def build_ui(self):
         self.setWindowTitle("Cutlery")
-        self.build_menu()
 
         central = QWidget()
         root = QVBoxLayout(central)
 
-        # Top: tool list + tool panel
+        # Top: tool list (with the language flags below it) + tool panel
         top = QHBoxLayout()
+        left = QVBoxLayout()
         self.tool_list = QListWidget()
         self.tool_list.setFixedWidth(210)
         for tool in self.tools:
             QListWidgetItem(tr(tool.name_key), self.tool_list)
-        top.addWidget(self.tool_list)
+        left.addWidget(self.tool_list, 1)
+        left.addLayout(self.build_language_flags())
+        top.addLayout(left)
 
         self.panel_holder = QVBoxLayout()
         top.addLayout(self.panel_holder, 1)
@@ -92,18 +93,28 @@ class MainWindow(QMainWindow):
         else:
             self.panel_holder.addWidget(QLabel(tr("tools.none")))
 
-    def build_menu(self):
-        bar = self.menuBar()
-        bar.clear()
-        settings_menu = bar.addMenu(tr("menu.settings"))
-        language_menu = settings_menu.addMenu(tr("menu.language"))
-        group = QActionGroup(self)
+    def build_language_flags(self) -> QHBoxLayout:
+        """One flag button per language; the current one is in full colour."""
+        row = QHBoxLayout()
+        row.setSpacing(2)
+        self.flag_buttons = {}
         for code, name in i18n.LANGUAGES.items():
-            action = QAction(name, self, checkable=True)
-            action.setChecked(code == i18n.current_language())
-            action.triggered.connect(lambda _=False, c=code: self.change_language(c))
-            group.addAction(action)
-            language_menu.addAction(action)
+            button = QToolButton()
+            button.setIcon(flag_icon(code))
+            button.setIconSize(QSize(24, 16))
+            button.setToolTip(name)
+            button.setCheckable(True)
+            button.setAutoRaise(True)
+            button.setChecked(code == i18n.current_language())
+            button.clicked.connect(lambda _=False, c=code: self.change_language(c))
+            self.flag_buttons[code] = button
+            row.addWidget(button)
+        row.addStretch(1)
+        return row
+
+    def update_language_flags(self):
+        for code, button in self.flag_buttons.items():
+            button.setChecked(code == i18n.current_language())
 
     def show_tool(self, row: int):
         """Replaces the right panel with the options of the selected tool."""
@@ -276,7 +287,7 @@ class MainWindow(QMainWindow):
     def change_language(self, code: str):
         if self.worker:
             QMessageBox.information(self, "Cutlery", tr("msg.busy"))
-            self.build_menu()
+            self.update_language_flags()
             return
         self.store_tool_values()
         self.settings.set("language", code)

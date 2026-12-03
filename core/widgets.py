@@ -31,6 +31,55 @@ def menu_icon(color: QColor, size: int = 16) -> QIcon:
     return QIcon(pixmap)
 
 
+def _flag_pixmap(code: str, width: int, height: int) -> QPixmap:
+    """Draws a small flag (drawn rather than emoji: Windows shows emoji flags as letters).
+    To add a language, add its flag here; unknown codes get a grey box."""
+    w, h = width * 2, height * 2  # drawn at 2x for HiDPI screens
+    pixmap = QPixmap(w, h)
+    pixmap.fill(Qt.transparent)
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setClipRect(0, 0, w, h)
+    if code == "it":
+        for i, color in enumerate(("#009246", "#FFFFFF", "#CE2B37")):
+            p.fillRect(round(i * w / 3), 0, round(w / 3) + 1, h, QColor(color))
+    elif code == "en":  # United Kingdom (simplified Union Jack)
+        p.fillRect(0, 0, w, h, QColor("#012169"))
+        for color, thickness in (("#FFFFFF", h / 5), ("#C8102E", h / 12)):
+            p.setPen(QPen(QColor(color), thickness))
+            p.drawLine(0, 0, w, h)
+            p.drawLine(0, h, w, 0)
+        p.fillRect(round(w / 2 - h / 6), 0, round(h / 3), h, QColor("#FFFFFF"))
+        p.fillRect(0, round(h / 3), w, round(h / 3), QColor("#FFFFFF"))
+        p.fillRect(round(w / 2 - h / 10), 0, round(h / 5), h, QColor("#C8102E"))
+        p.fillRect(0, round(h / 2 - h / 10), w, round(h / 5), QColor("#C8102E"))
+    else:
+        p.fillRect(0, 0, w, h, QColor("#888888"))
+    p.setClipping(False)
+    p.setPen(QPen(QColor(0, 0, 0, 90), 1))
+    p.setBrush(Qt.NoBrush)
+    p.drawRect(0, 0, w - 1, h - 1)
+    p.end()
+    pixmap.setDevicePixelRatio(2)
+    return pixmap
+
+
+def flag_icon(code: str, width: int = 24, height: int = 16) -> QIcon:
+    """Flag icon for a checkable button: full colour when selected, faded when not."""
+    full = _flag_pixmap(code, width, height)
+    faded = QPixmap(full.size())
+    faded.setDevicePixelRatio(2)
+    faded.fill(Qt.transparent)
+    p = QPainter(faded)
+    p.setOpacity(0.4)
+    p.drawPixmap(0, 0, full)
+    p.end()
+    icon = QIcon()
+    icon.addPixmap(full, QIcon.Normal, QIcon.On)
+    icon.addPixmap(faded, QIcon.Normal, QIcon.Off)
+    return icon
+
+
 class DropZone(QLabel):
     """Dashed area where the user drops folders or files."""
 
