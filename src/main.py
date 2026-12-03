@@ -147,8 +147,11 @@ class MainWindow(QMainWindow):
             drop_zone = DropZone(hint)
             drop_zone.paths_dropped.connect(self.form.accept_drop)
             layout.addWidget(drop_zone)
-        layout.addWidget(self.form)
-        layout.addStretch(1)
+        if self.form.has_file_list():
+            layout.addWidget(self.form, 1)   # the file list takes the free height
+        else:
+            layout.addWidget(self.form)
+            layout.addStretch(1)             # free space goes below the options
 
         # Run button, bottom right
         buttons = QHBoxLayout()

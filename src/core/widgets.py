@@ -175,8 +175,7 @@ class FileListField(QWidget):
         top.addWidget(self.analyze_button)
         top.addWidget(self.summary, 1)
         for key, checked in (("list.all", True), ("list.none", False)):
-            button = QPushButton(tr(key))
-            button.setFlat(True)
+            button = QPushButton(tr(key))  # a normal button: flat ones look like plain text on macOS
             button.clicked.connect(lambda _=False, c=checked: self.set_all(c))
             top.addWidget(button)
 
@@ -270,8 +269,13 @@ class OptionsForm(QWidget):
         self.tool = tool
         self.options = tool.options
         self.fields = {}
-        layout = QFormLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        # Short options go in a form (label + field rows); file lists go below it,
+        # outside the form, so they can grow when the window gets taller.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        layout = QFormLayout()
+        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)  # macOS default keeps fields tiny
+        outer.addLayout(layout)
 
         for opt in self.options:
             if isinstance(opt, (FolderOption, FileOption)):
@@ -299,18 +303,28 @@ class OptionsForm(QWidget):
             elif isinstance(opt, FileListOption):
                 field = FileListField(tr(opt.label_key))
                 field.analyze_requested.connect(lambda k=opt.key: self.analyze_requested.emit(k))
-                layout.addRow(field)
+                outer.addWidget(field, 1)
             else:
                 continue
             self.fields[opt.key] = field
 
         # Fields that depend on a checkbox are shown only when it is ticked.
+        def show(field, visible):
+            if isinstance(field, FileListField):
+                field.setVisible(visible)
+            else:
+                layout.setRowVisible(field, visible)  # hides the label too
+
         for opt in self.options:
             if opt.depends_on and opt.depends_on in self.fields:
                 box = self.fields[opt.depends_on]
                 target = self.fields[opt.key]
-                layout.setRowVisible(target, box.isChecked())
-                box.toggled.connect(lambda checked, t=target: layout.setRowVisible(t, checked))
+                show(target, box.isChecked())
+                box.toggled.connect(lambda checked, t=target: show(t, checked))
+
+    def has_file_list(self) -> bool:
+        """True if the form has a file list, which should take the free height."""
+        return bool(self._lists())
 
     # --- File lists ---------------------------------------------------------------
 
