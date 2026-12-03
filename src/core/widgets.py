@@ -99,19 +99,7 @@ def _flag_pixmap(code: str, width: int, height: int) -> QPixmap:
 
 
 def flag_icon(code: str, width: int = 24, height: int = 16) -> QIcon:
-    """Flag icon for a checkable button: full colour when selected, faded when not."""
-    full = _flag_pixmap(code, width, height)
-    faded = QPixmap(full.size())
-    faded.setDevicePixelRatio(2)
-    faded.fill(Qt.transparent)
-    painter = QPainter(faded)
-    painter.setOpacity(0.4)
-    painter.drawPixmap(0, 0, full)
-    painter.end()
-    icon = QIcon()
-    icon.addPixmap(full, QIcon.Normal, QIcon.On)
-    icon.addPixmap(faded, QIcon.Normal, QIcon.Off)
-    return icon
+    return QIcon(_flag_pixmap(code, width, height))
 
 
 class DropZone(QLabel):
