@@ -57,9 +57,11 @@ class CleanCache(Tool):
     description_key = "cache.description"
 
     options = [
+        # Starts with the standard folder written in, so you can see where it looks
+        FolderOption("location", "cache.opt.location", default=str(standard_cache_location()),
+                     optional=True, accepts_drop=False),
         CheckOption("media_cache", "cache.opt.media_cache", default=True),
         CheckOption("peak_files", "cache.opt.peak_files", default=True),
-        FolderOption("location", "cache.opt.location", optional=True, accepts_drop=False),
     ]
 
     def validate(self, values):

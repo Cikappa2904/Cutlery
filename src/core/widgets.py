@@ -305,7 +305,7 @@ class OptionsForm(QWidget):
                 field = QCheckBox(tr(opt.label_key))
                 field.setChecked(bool(values.get(opt.key, opt.default)))
                 field.toggled.connect(self._on_choice_changed)
-                layout.addRow("", field)
+                layout.addRow(field)  # whole row, aligned left like the labels
             elif isinstance(opt, ChoiceOption):
                 field = QComboBox()
                 for value, label_key in opt.choices:
