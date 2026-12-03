@@ -48,6 +48,7 @@ the progress bar, stop when `ctx.cancelled` is True, and change nothing when
 | Tool | What it does |
 | --- | --- |
 | `strip_c2pa` | Removes Content Credentials (C2PA) from PNG files without recompressing them |
+| `version_converter` | Saves a copy of a project that an older Premiere (2025 back to 2020) can open |
 | `project_collector` | "Project Manager": in the destination, copies the project as it is and puts all its media in a "File di montaggio" folder |
 
 ## Option types
@@ -61,3 +62,8 @@ the progress bar, stop when `ctx.cancelled` is True, and change nothing when
 `core/prproj.py` reads `.prproj` files (gzip XML) and lists the media they use,
 telling which are used in a sequence. The notes at the top of the file describe
 what is known of the format.
+
+`core/prproj_downgrade.py` converts a project to an older version. It follows the
+approach of [prem-down](https://github.com/lucuma13/prem-down) by Luis Gómez Gutiérrez
+(MIT license): lower the project version and, for projects saved by Premiere 2026+,
+add back the effect parameter bounds that older versions require.
