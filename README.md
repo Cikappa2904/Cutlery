@@ -5,6 +5,8 @@ tasks and common Premiere problems. Runs on Windows and macOS.
 
 ## Run it
 
+Needs Python 3.10 or newer (python.org, or `brew install python@3.12` on macOS).
+
 ```
 python -m venv .venv
 .venv\Scripts\activate          (macOS: source .venv/bin/activate)
@@ -15,7 +17,7 @@ python src/main.py
 ## Build the app
 
 ```
-pip install -r build/requirements.txt
+pip install -r build/requirements.txt     (also installs requirements.txt)
 python build/build.py
 ```
 

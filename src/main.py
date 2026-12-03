@@ -10,6 +10,9 @@ import os
 import sys
 from pathlib import Path
 
+if sys.version_info < (3, 10):
+    sys.exit(f"Cutlery needs Python 3.10 or newer (this is {sys.version.split()[0]}).")
+
 from PySide6.QtCore import QLocale, QSize, Qt
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
