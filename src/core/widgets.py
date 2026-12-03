@@ -1,8 +1,8 @@
 """Reusable interface pieces: the drop zone and the form built from a tool's options."""
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
@@ -26,6 +26,49 @@ def menu_icon(color: QColor, size: int = 16) -> QIcon:
     painter.setPen(pen)
     for y in (8, 16, 24):
         painter.drawLine(6, y, size * 2 - 6, y)
+    painter.end()
+    pixmap.setDevicePixelRatio(2)
+    return QIcon(pixmap)
+
+
+def note_icon(color: QColor, size: int = 16) -> QIcon:
+    """A sheet of paper with a folded corner, lines of text and a pencil (like 📝),
+    drawn in the given colour. Coordinates are on a 32 x 32 grid, scaled to `size`."""
+    pixmap = QPixmap(size * 2, size * 2)  # drawn at 2x for HiDPI screens
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.scale(size * 2 / 32, size * 2 / 32)
+    pen = QPen(color, 2.2)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    painter.setPen(pen)
+
+    # Sheet with the top right corner folded
+    sheet = QPolygonF([QPointF(6, 3), QPointF(20, 3), QPointF(26, 9),
+                       QPointF(26, 29), QPointF(6, 29)])
+    painter.drawPolygon(sheet)
+    painter.drawPolyline(QPolygonF([QPointF(20, 3), QPointF(20, 9), QPointF(26, 9)]))
+    # Lines of text
+    for y, end in ((14, 21), (19, 21), (24, 14)):
+        painter.drawLine(QPointF(10, y), QPointF(end, y))
+
+    # Pencil, tip at the bottom right, pointing down-left
+    painter.translate(18, 27)
+    painter.rotate(-45)
+    body = QPolygonF([QPointF(0, 0), QPointF(5, -2.6), QPointF(17, -2.6),
+                      QPointF(17, 2.6), QPointF(5, 2.6)])
+    painter.setCompositionMode(QPainter.CompositionMode_Clear)
+    painter.setPen(QPen(Qt.transparent, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    painter.drawPolygon(body)  # clears a margin, so the pencil stands out over the sheet
+    painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
+    painter.setPen(pen)
+    painter.setBrush(color)
+    painter.drawPolygon(body)
+    # Thin cut between the sharpened tip and the body
+    painter.setCompositionMode(QPainter.CompositionMode_Clear)
+    painter.setPen(QPen(Qt.transparent, 1.4))
+    painter.drawLine(QPointF(5.5, -2.2), QPointF(5.5, 2.2))
     painter.end()
     pixmap.setDevicePixelRatio(2)
     return QIcon(pixmap)
