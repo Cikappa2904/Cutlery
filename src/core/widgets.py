@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
@@ -322,12 +322,29 @@ class OptionsForm(QWidget):
                 continue
             self.fields[opt.key] = field
 
+        # Notes the tool wants under some options (see Tool.option_note)
+        self.notes = {}
+        values = self.values()
+        for opt in self.options:
+            if self.tool.option_note(opt.key, values):
+                note = QLabel()
+                note.setForegroundRole(QPalette.PlaceholderText)  # dimmer than normal text
+                note.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                note.setContentsMargins(24, 0, 0, 0)  # lined up with the checkbox text
+                field = self.fields[opt.key]
+                layout.insertRow(layout.getWidgetPosition(field)[0] + 1, note)
+                self.notes[opt.key] = note
+        self._refresh_notes()
+
         # Fields that depend on a checkbox are shown only when it is ticked.
         def show(field, visible):
             if isinstance(field, FileListField):
                 field.setVisible(visible)
             else:
                 layout.setRowVisible(field, visible)  # hides the label too
+                key = next(k for k, f in self.fields.items() if f is field)
+                if key in self.notes:
+                    layout.setRowVisible(self.notes[key], visible)
 
         for opt in self.options:
             if opt.depends_on and opt.depends_on in self.fields:
@@ -347,15 +364,22 @@ class OptionsForm(QWidget):
 
     def _on_path_changed(self):
         # A different file or folder makes the analysis out of date.
+        self._refresh_notes()
         for file_list in self._lists():
             file_list.clear()
 
     def _on_choice_changed(self, *_):
         # A checkbox or choice only changes which rows are ticked.
+        self._refresh_notes()
         values = self.values()
         for file_list in self._lists():
             if file_list.entries is not None:
                 file_list.update_ticks(lambda entry: self.tool.is_selected(entry, values))
+
+    def _refresh_notes(self):
+        values = self.values()
+        for key, note in self.notes.items():
+            note.setText(self.tool.option_note(key, values))
 
     def set_file_list(self, key: str, entries: list):
         values = self.values()

@@ -135,6 +135,11 @@ class Tool:
     def run(self, values: dict, ctx: RunContext):
         raise NotImplementedError
 
+    def option_note(self, key: str, values: dict) -> str:
+        """Optional small text shown under the option `key`, e.g. the full paths a
+        checkbox acts on. Refreshed whenever an option changes. "" = no note."""
+        return ""
+
     # Only for tools with a FileListOption -------------------------------------
 
     def validate_analyze(self, values: dict) -> str | None:

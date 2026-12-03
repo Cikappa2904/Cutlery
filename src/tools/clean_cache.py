@@ -24,8 +24,10 @@ from core.i18n import tr
 from core.util import format_size
 
 # Names Premiere gives these folders, in every language
-MEDIA_CACHE_FOLDERS = ("Media Cache Files", "Media Cache")
-PEAK_FOLDERS = ("Peak Files",)
+FOLDERS_BY_OPTION = {
+    "media_cache": ("Media Cache Files", "Media Cache"),
+    "peak_files": ("Peak Files",),
+}
 MAX_ERROR_LINES = 10  # with Premiere open, every file can fail: don't flood the log
 
 
@@ -72,15 +74,20 @@ class CleanCache(Tool):
             return tr("cache.err_location")
         return None
 
-    def run(self, values, ctx):
+    def option_note(self, key, values):
+        """Under each checkbox: the full path of the folders it empties."""
+        return "\n".join(str(folder) for folder in self.folders_of(key, values))
+
+    def folders_of(self, key, values) -> list:
+        """The folders the checkbox `key` empties, in the chosen location."""
         location = Path(values.get("location") or standard_cache_location())
-        names = []
-        if values.get("media_cache"):
-            names += MEDIA_CACHE_FOLDERS
-        if values.get("peak_files"):
-            names += PEAK_FOLDERS
-        folders = [location / name for name in names if (location / name).is_dir()]
+        return [location / name for name in FOLDERS_BY_OPTION.get(key, ())]
+
+    def run(self, values, ctx):
+        folders = [folder for key in FOLDERS_BY_OPTION if values.get(key)
+                   for folder in self.folders_of(key, values) if folder.is_dir()]
         if not folders:
+            location = values.get("location") or standard_cache_location()
             ctx.log(tr("cache.nothing_found", location=location))
             return
 
