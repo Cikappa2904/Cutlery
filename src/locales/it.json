@@ -1,6 +1,8 @@
 {
   "btn.run": "Esegui",
   "btn.cancel": "Annulla",
+  "progress.working": "In corso...",
+  "progress.cancelling": "Annullamento...",
   "btn.browse": "Sfoglia...",
   "act.preview": "Anteprima (non modifica nulla)",
   "btn.more": "Altro",

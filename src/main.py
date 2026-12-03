@@ -3,8 +3,8 @@
 Start with:  python src/main.py
 
 Window layout: tool list on the left, the selected tool's options on the
-right, progress and status at the bottom. Log and Preview live in the "More"
-menu so the main view stays clean.
+right. While a tool works, a small progress window is shown (like Premiere's
+render window); the log button in the tool's header opens the log.
 """
 import os
 import sys
@@ -13,15 +13,16 @@ from pathlib import Path
 if sys.version_info < (3, 10):
     sys.exit(f"Cutlery needs Python 3.10 or newer (this is {sys.version.split()[0]}).")
 
-from PySide6.QtCore import QLocale, QSize, Qt
+from PySide6.QtCore import QLocale, QSize
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
+    QApplication, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMenu, QMessageBox, QPushButton,
     QToolButton, QVBoxLayout, QWidget,
 )
 
 from core import i18n
 from core.i18n import tr
 from core.log_window import LogWindow
+from core.progress_window import ProgressWindow
 from core.settings import Settings
 from core.tool_loader import load_tools
 from core.widgets import DropZone, OptionsForm, flag_icon, note_icon
@@ -34,6 +35,7 @@ class MainWindow(QMainWindow):
         self.tools = tools
         self.settings = settings
         self.worker = None
+        self.progress_window = None  # shown only while a tool works
         self.current_tool = None
         self.form = None
         self.pending_list_key = ""   # file list waiting for an analysis result
@@ -67,17 +69,6 @@ class MainWindow(QMainWindow):
         self.panel_holder = QVBoxLayout()
         top.addLayout(self.panel_holder, 1)
         root.addLayout(top, 1)
-
-        # Bottom: progress, cancel, status
-        bottom = QHBoxLayout()
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setValue(0)
-        self.cancel_button = QPushButton(tr("btn.cancel"))
-        self.cancel_button.setEnabled(False)
-        self.cancel_button.clicked.connect(self.cancel_run)
-        bottom.addWidget(self.progress_bar, 1)
-        bottom.addWidget(self.cancel_button)
-        root.addLayout(bottom)
 
         self.setCentralWidget(central)
         self.log_window.retranslate()
@@ -219,7 +210,6 @@ class MainWindow(QMainWindow):
         if not self.log_window.is_empty():
             self.append_log("")
         self.append_log(f"=== {header} ===")
-        self.progress_bar.setRange(0, 0)  # "busy" animation until the tool reports progress
 
         self.pending_list_key = list_key
         self.worker = ToolWorker(job, dry_run)
@@ -227,36 +217,34 @@ class MainWindow(QMainWindow):
         self.worker.progress.connect(self.on_progress)
         self.worker.finished_with.connect(self.on_finished)
         self.set_running(True)
-        self.status_label.setText(tr("status.running"))
+
+        self.progress_window = ProgressWindow(tr(self.current_tool.name_key), self)
+        self.progress_window.cancel_requested.connect(self.cancel_run)
+        self.progress_window.show()
         self.worker.start()
 
     def cancel_run(self):
         if self.worker:
             self.worker.requestInterruption()
-            self.cancel_button.setEnabled(False)
 
     def on_progress(self, done: int, total: int):
-        self.progress_bar.setRange(0, max(total, 1))
-        self.progress_bar.setValue(done)
+        if self.progress_window:
+            self.progress_window.set_progress(done, total)
 
     def on_finished(self, status: str):
         self.worker.wait()
         result = self.worker.result
         self.worker = None
+        self.progress_window.finish()  # the progress window goes away
+        self.progress_window = None
         self.set_running(False)
         if self.pending_list_key and status == "ok" and self.form:
             self.form.set_file_list(self.pending_list_key, result or [])
         self.pending_list_key = ""
-        if self.progress_bar.maximum() == 0:
-            self.progress_bar.setRange(0, 1)
-        if status == "ok":
-            self.progress_bar.setValue(self.progress_bar.maximum())
-        self.status_label.setText(tr(f"status.{status}"))
         if status == "error":
             self.show_log()
 
     def set_running(self, running: bool):
-        self.cancel_button.setEnabled(running)
         self.tool_list.setEnabled(not running)
         if self.form:
             self.form.setEnabled(not running)
@@ -267,8 +255,8 @@ class MainWindow(QMainWindow):
     def append_log(self, text: str):
         self.log_window.append(text)
         last_line = text.strip().splitlines()[-1] if text.strip() else ""
-        if last_line and not last_line.startswith("==="):
-            self.status_label.setText(last_line)
+        if last_line and not last_line.startswith("===") and self.progress_window:
+            self.progress_window.set_step(last_line)
 
     def show_log(self):
         """Opens the log window (or brings it to the front if already open)."""
