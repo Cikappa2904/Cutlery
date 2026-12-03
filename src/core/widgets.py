@@ -14,23 +14,6 @@ from core.i18n import tr
 from core.util import format_size
 
 
-def menu_icon(color: QColor, size: int = 16) -> QIcon:
-    """A "hamburger" icon (three lines) drawn in the given colour,
-    so it matches both light and dark themes."""
-    pixmap = QPixmap(size * 2, size * 2)  # drawn at 2x for sharp edges on HiDPI screens
-    pixmap.fill(Qt.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
-    pen = QPen(color, 3)
-    pen.setCapStyle(Qt.RoundCap)
-    painter.setPen(pen)
-    for y in (8, 16, 24):
-        painter.drawLine(6, y, size * 2 - 6, y)
-    painter.end()
-    pixmap.setDevicePixelRatio(2)
-    return QIcon(pixmap)
-
-
 def note_icon(color: QColor, size: int = 16) -> QIcon:
     """A sheet of paper with a folded corner, lines of text and a pencil (like 📝),
     drawn in the given colour. Coordinates are on a 32 x 32 grid, scaled to `size`."""

@@ -24,7 +24,7 @@ from core.i18n import tr
 from core.log_window import LogWindow
 from core.settings import Settings
 from core.tool_loader import load_tools
-from core.widgets import DropZone, OptionsForm, flag_icon, menu_icon
+from core.widgets import DropZone, OptionsForm, flag_icon, note_icon
 from core.worker import ToolWorker
 
 
@@ -177,17 +177,12 @@ class MainWindow(QMainWindow):
         header.addWidget(title)
         header.addStretch(1)
 
-        self.more_button = QToolButton()
-        self.more_button.setText(tr("btn.more"))
-        self.more_button.setIcon(menu_icon(self.palette().windowText().color()))
-        self.more_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        self.more_button.setAutoRaise(True)
-        self.more_button.setPopupMode(QToolButton.InstantPopup)
-        self.more_button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
-        more_menu = QMenu(self.more_button)
-        more_menu.addAction(tr("act.show_log"), self.show_log)
-        self.more_button.setMenu(more_menu)
-        header.addWidget(self.more_button)
+        self.log_button = QToolButton()
+        self.log_button.setIcon(note_icon(self.palette().windowText().color()))
+        self.log_button.setAutoRaise(True)
+        self.log_button.clicked.connect(self.show_log)
+        self.log_button.setToolTip(tr("act.show_log"))
+        header.addWidget(self.log_button)
         return header
 
     # --- Running a tool -------------------------------------------------------------
