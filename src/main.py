@@ -79,10 +79,6 @@ class MainWindow(QMainWindow):
         bottom.addWidget(self.cancel_button)
         root.addLayout(bottom)
 
-        self.status_label = QLabel(tr("status.ready"))
-        self.status_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        root.addWidget(self.status_label)
-
         self.setCentralWidget(central)
         self.log_window.retranslate()
 
