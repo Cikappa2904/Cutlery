@@ -108,5 +108,20 @@
   "convert.release.41": "Premiere Pro 2023",
   "convert.release.40": "Premiere Pro 2022",
   "convert.release.39": "Premiere Pro 2021",
-  "convert.release.37": "Premiere Pro 2020"
+  "convert.release.37": "Premiere Pro 2020",
+  "cache.name": "Pulisci media cache",
+  "cache.description": "Svuota la media cache e i peak file di Premiere per liberare spazio. Premiere li ricrea quando servono. Chiudi prima Premiere.",
+  "cache.opt.media_cache": "Media cache (Media Cache Files + Media Cache)",
+  "cache.opt.peak_files": "Peak file (forme d'onda audio)",
+  "cache.opt.location": "Posizione della cache",
+  "cache.err_nothing_ticked": "Spunta almeno una delle due cache.",
+  "cache.err_location": "La posizione della cache non esiste.",
+  "cache.nothing_found": "Nessuna cartella cache in {location}. Se l'hai cambiata in Premiere > Preferenze > Media cache, scegli quella cartella.",
+  "cache.folder": "{folder}: {size}",
+  "cache.already_empty": "La cache è già vuota.",
+  "cache.preview_done": "Anteprima: non è stato eliminato nulla.",
+  "cache.error": "  ERRORE su {path}: {error}",
+  "cache.stopped": "Interrotto dall'utente.",
+  "cache.done": "Fatto: liberati {size}.",
+  "cache.done_errors": "{errors} elementi non si possono eliminare: Premiere è ancora aperto?"
 }

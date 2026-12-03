@@ -108,5 +108,20 @@
   "convert.release.41": "Premiere Pro 2023",
   "convert.release.40": "Premiere Pro 2022",
   "convert.release.39": "Premiere Pro 2021",
-  "convert.release.37": "Premiere Pro 2020"
+  "convert.release.37": "Premiere Pro 2020",
+  "cache.name": "Clean media cache",
+  "cache.description": "Empties Premiere's media cache and peak files to free disk space. Premiere rebuilds them when needed. Close Premiere first.",
+  "cache.opt.media_cache": "Media cache (Media Cache Files + Media Cache)",
+  "cache.opt.peak_files": "Peak files (audio waveforms)",
+  "cache.opt.location": "Cache location",
+  "cache.err_nothing_ticked": "Tick at least one of the two caches.",
+  "cache.err_location": "The cache location does not exist.",
+  "cache.nothing_found": "No cache folders in {location}. If you changed it in Premiere > Preferences > Media Cache, choose that folder.",
+  "cache.folder": "{folder}: {size}",
+  "cache.already_empty": "The cache is already empty.",
+  "cache.preview_done": "Preview: nothing was deleted.",
+  "cache.error": "  ERROR on {path}: {error}",
+  "cache.stopped": "Stopped by the user.",
+  "cache.done": "Done: freed {size}.",
+  "cache.done_errors": "{errors} items could not be deleted: is Premiere still open?"
 }
