@@ -8,7 +8,7 @@ Originals are moved (optional) to a folder next to the chosen one, named
 "<FOLDER>_originali_c2pa", with the same subfolders and "_originale" added to
 the file name. PNGs without C2PA are never touched.
 
-Also usable from the command line:
+Also usable from the command line (from the src folder):
     python -m tools.strip_c2pa FOLDER [--preview] [--no-backup]
 """
 import os

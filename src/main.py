@@ -1,6 +1,6 @@
 """Cutlery: a Swiss army knife for Premiere Pro editing.
 
-Start with:  python main.py
+Start with:  python src/main.py
 
 Window layout: tool list on the left, the selected tool's options on the
 right, progress and status at the bottom. Log and Preview live in the "..."

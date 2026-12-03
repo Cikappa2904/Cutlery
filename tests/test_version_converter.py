@@ -1,4 +1,5 @@
 """Tests for core.prproj_downgrade and the version_converter tool."""
+import src_path  # noqa: F401  (makes ../src importable)
 import gzip
 import tempfile
 import unittest

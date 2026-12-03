@@ -4,6 +4,7 @@ The fake project follows the structure seen in real .prproj files:
 Sequence -> TrackGroup -> Track -> TrackItem -> SubClip -> VideoClip ->
 VideoMediaSource -> Media, plus a bin item whose file is not in any sequence.
 """
+import src_path  # noqa: F401  (makes ../src importable)
 import gzip
 import tempfile
 import unittest

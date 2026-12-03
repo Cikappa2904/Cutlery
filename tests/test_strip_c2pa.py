@@ -1,4 +1,5 @@
 """Tests for the strip_c2pa tool. Run with:  python -m unittest discover tests"""
+import src_path  # noqa: F401  (makes ../src importable)
 import struct
 import tempfile
 import unittest

@@ -1,4 +1,4 @@
-# PyInstaller recipe for Cutlery. Run it through build.py.
+# PyInstaller recipe for Cutlery. Run it through build.py (same folder).
 #
 # The app only uses Qt Widgets: the parts of Qt below are left out to keep
 # the download small (about half the size). If a future tool needs one of
@@ -9,6 +9,9 @@ import sys
 from PyInstaller.utils.hooks import collect_submodules
 
 APP = "Cutlery"
+# The app's code is in ../src (SPECPATH is the folder of this file)
+SRC = os.path.normpath(os.path.join(SPECPATH, "..", "src"))
+sys.path.insert(0, SRC)  # lets collect_submodules find core and tools
 
 # Python modules never used by the app
 EXCLUDE_MODULES = [
@@ -26,8 +29,9 @@ EXCLUDE_BINARIES = (
 )
 
 a = Analysis(
-    ["main.py"],
-    datas=[("locales", "locales")],
+    [os.path.join(SRC, "main.py")],
+    pathex=[SRC],
+    datas=[(os.path.join(SRC, "locales"), "locales")],
     # Tools are found at runtime, so PyInstaller cannot see them: include them all.
     hiddenimports=collect_submodules("tools") + collect_submodules("core"),
     excludes=EXCLUDE_MODULES,

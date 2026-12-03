@@ -9,33 +9,46 @@ tasks and common Premiere problems. Runs on Windows and macOS.
 python -m venv .venv
 .venv\Scripts\activate          (macOS: source .venv/bin/activate)
 pip install -r requirements.txt
-python main.py
+python src/main.py
 ```
 
 ## Build the app
 
 ```
-pip install -r requirements-dev.txt
-python build.py
+pip install -r build/requirements.txt
+python build/build.py
 ```
 
-Windows: `dist/Cutlery.exe` (single file). macOS: `dist/Cutlery.app`, to be built on a Mac.
+Windows: `build/dist/Cutlery.exe` (single file). macOS: `build/dist/Cutlery.app`, to be built on a Mac.
 The app is not signed: on first launch Windows SmartScreen asks for "More info > Run anyway",
 macOS asks to confirm in System Settings > Privacy & Security.
+
+## Tests
+
+```
+python -m unittest discover -s tests
+```
 
 ## Project layout
 
 ```
-main.py            main window
-core/              shared pieces (tool base class, loader, worker, settings, translations)
-tools/             one file per tool, loaded automatically
-locales/           app translations (en.json, it.json)
+src/               the app
+  main.py            main window
+  core/              shared pieces (tool base class, loader, worker, settings, translations)
+  tools/             one file per tool, loaded automatically
+  locales/           app translations (en.json, it.json)
+build/             building Cutlery.exe / Cutlery.app
+  build.py           run this to build
+  cutlery.spec       what goes in the build
+  requirements.txt   what the build needs (PyInstaller)
+  dist/              the finished app (created by the build, not in git)
+tests/             automatic tests
 ```
 
 ## Add a tool
 
-1. Create `tools/my_tool.py` with a class that extends `core.base_tool.Tool`
-   (see the example at the top of `core/base_tool.py`).
+1. Create `src/tools/my_tool.py` with a class that extends `core.base_tool.Tool`
+   (see the example at the top of `src/core/base_tool.py`).
 2. Give it an `id`, its texts in `TEXT`, its `options` and a `run(values, ctx)` method.
 3. Restart the app: the tool appears in the list.
 
@@ -55,15 +68,15 @@ the progress bar, stop when `ctx.cancelled` is True, and change nothing when
 
 `FolderOption`, `FileOption`, `CheckOption`, `ChoiceOption` and `FileListOption`
 (a list of files with checkboxes, filled by the tool's `analyze()` method), all in
-`core/base_tool.py`.
+`src/core/base_tool.py`.
 
 ## Reading Premiere projects
 
-`core/prproj.py` reads `.prproj` files (gzip XML) and lists the media they use,
+`src/core/prproj.py` reads `.prproj` files (gzip XML) and lists the media they use,
 telling which are used in a sequence. The notes at the top of the file describe
 what is known of the format.
 
-`core/prproj_downgrade.py` converts a project to an older version. It follows the
+`src/core/prproj_downgrade.py` converts a project to an older version. It follows the
 approach of [prem-down](https://github.com/lucuma13/prem-down) by Luis Gómez Gutiérrez
 (MIT license): lower the project version and, for projects saved by Premiere 2026+,
 add back the effect parameter bounds that older versions require.
