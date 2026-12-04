@@ -3,6 +3,11 @@
 A Swiss army knife for Adobe Premiere Pro editing: small tools for repetitive
 tasks and common Premiere problems. Runs on Windows and macOS.
 
+## Download
+
+Ready-made builds for Windows and macOS (Apple Silicon) are on the
+[Releases page](https://github.com/Cikappa2904/Cutlery/releases).
+
 ## Run it
 
 Needs Python 3.10 or newer (python.org, or `brew install python@3.12` on macOS).
@@ -24,6 +29,19 @@ python build/build.py
 Windows: `build/dist/Cutlery.exe` (single file). macOS: `build/dist/Cutlery.app`, to be built on a Mac.
 The app is not signed: on first launch Windows SmartScreen asks for "More info > Run anyway",
 macOS asks to confirm in System Settings > Privacy & Security.
+
+### On GitHub
+
+`.github/workflows/build.yml` builds both versions on GitHub's machines (Windows
+and a Mac). Pushing a tag that starts with `v` also publishes them as a release
+(a pre-release when the tag has a `-`, like `v0.1.0-alpha.1`):
+
+```
+git tag v0.1.0-alpha.2
+git push origin v0.1.0-alpha.2
+```
+
+The text of the release is in `.github/release-notes.md`.
 
 ## Tests
 
