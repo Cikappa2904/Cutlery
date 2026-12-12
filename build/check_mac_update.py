@@ -30,14 +30,14 @@ with tempfile.TemporaryDirectory() as folder:
     shutil.copy(HERE / "dist" / "Cutlery.dmg", dmg)
 
     with mock.patch.object(updater, "running_app", lambda: app), \
-            mock.patch.object(updater.subprocess, "Popen") as popen:
+            mock.patch.object(updater, "open_app") as open_app:
         updater.install_macos(dmg)
 
     assert not (app / "Contents" / "old-version-marker").exists(), "the app was not replaced"
     assert (applications / updater.OLD_APP_NAME / "Contents" / "old-version-marker").exists()
     assert not (applications / updater.NEW_APP_NAME).exists()
     assert not dmg.exists()
-    assert popen.call_args.args[0] == ["open", "-n", str(app)]
+    open_app.assert_called_once_with(app)
 
     report = Path(folder) / "selftest.txt"
     subprocess.run([str(app / "Contents" / "MacOS" / "Cutlery")], check=True,

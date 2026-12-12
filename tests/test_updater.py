@@ -155,7 +155,10 @@ class InstallMacTest(unittest.TestCase):
             shutil.rmtree(Path(command[1]).parent / "Cutlery.app")  # as if detached
 
     def test_swaps_the_app_and_opens_the_new_one(self):
-        with mock.patch.object(updater, "_run", self.fake_run),                 mock.patch.object(updater, "running_app", lambda: self.app),                 mock.patch.object(updater.subprocess, "run"),                 mock.patch.object(updater.subprocess, "Popen") as popen:
+        with mock.patch.object(updater, "_run", self.fake_run), \
+                mock.patch.object(updater, "running_app", lambda: self.app), \
+                mock.patch.object(updater.subprocess, "run"), \
+                mock.patch.object(updater, "open_app") as open_app:
             updater.install_macos(self.dmg)
         self.assertEqual(self.commands, ["hdiutil", "ditto"])
         self.assertEqual((self.app / "Contents" / "version.txt").read_text(), "new")
@@ -163,17 +166,23 @@ class InstallMacTest(unittest.TestCase):
         self.assertEqual((old / "Contents" / "version.txt").read_text(), "old")
         self.assertFalse((self.applications / updater.NEW_APP_NAME).exists())
         self.assertFalse(self.dmg.exists())
-        self.assertEqual(popen.call_args.args[0], ["open", "-n", str(self.app)])
+        open_app.assert_called_once_with(self.app)
 
         # At the next start the old version is deleted
-        with mock.patch.object(updater, "running_app", lambda: self.app),                 mock.patch.object(sys, "frozen", True, create=True),                 mock.patch.object(sys, "platform", "darwin"):
+        with mock.patch.object(updater, "running_app", lambda: self.app), \
+                mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "platform", "darwin"):
             updater.remove_leftovers()
         self.assertFalse(old.exists())
         self.assertTrue(self.app.exists())
 
     def test_read_only_folder_opens_the_dmg_instead(self):
         update = updater.Update("0.2.0", self.dmg.name, "https://example.invalid", 10)
-        with mock.patch.object(updater, "download_path", lambda u: self.dmg),                 mock.patch.object(updater, "download"),                 mock.patch.object(updater, "can_replace_itself", lambda: False),                 mock.patch.object(updater, "install_macos") as install,                 mock.patch.object(updater, "open_dmg") as open_dmg:
+        with mock.patch.object(updater, "download_path", lambda u: self.dmg), \
+                mock.patch.object(updater, "download"), \
+                mock.patch.object(updater, "can_replace_itself", lambda: False), \
+                mock.patch.object(updater, "install_macos") as install, \
+                mock.patch.object(updater, "open_dmg") as open_dmg:
             installed = updater.download_and_install(update, ProgressContext())
         self.assertFalse(installed)
         install.assert_not_called()
