@@ -135,7 +135,7 @@
   "update.btn_update": "Aggiorna",
   "update.btn_later": "Più tardi",
   "update.downloading": "Download di Cutlery {version}...",
-  "update.failed": "Il download non è riuscito. I dettagli sono nel log.",
-  "update.install_failed": "Non è stato possibile installare l'aggiornamento: {error}",
-  "update.drag_to_applications": "Nella finestra che si è aperta, trascina Cutlery in Applicazioni e scegli Sostituisci.\n\nOra questa versione di Cutlery si chiude."
+  "update.installing": "Installazione di Cutlery {version}...",
+  "update.failed": "L'aggiornamento non è riuscito. I dettagli sono nel log.",
+  "update.drag_to_applications": "Cutlery non può sostituirsi da solo dove si trova ora (è stato aperto dal .dmg o dai Download).\n\nNella finestra che si è aperta, trascina Cutlery in Applicazioni e scegli Sostituisci. Ora questa versione si chiude."
 }

@@ -66,6 +66,10 @@ jobs:
           grep -q "errors: 0" selftest.txt
           grep -q "certificates: ok" selftest.txt
 
+      - name: Check that the app can update itself (hdiutil + ditto)
+        if: matrix.platform == 'macos'
+        run: python build/check_mac_update.py
+
       - name: Package
         run: |
           name="Cutlery-${GITHUB_REF_NAME}-${{ matrix.platform }}"

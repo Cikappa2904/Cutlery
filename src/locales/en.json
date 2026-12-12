@@ -135,7 +135,7 @@
   "update.btn_update": "Update",
   "update.btn_later": "Later",
   "update.downloading": "Downloading Cutlery {version}...",
-  "update.failed": "The download did not work. The log has the details.",
-  "update.install_failed": "The update could not be installed: {error}",
-  "update.drag_to_applications": "In the window that opened, drag Cutlery into Applications and choose Replace.\n\nThis version of Cutlery will now close."
+  "update.installing": "Installing Cutlery {version}...",
+  "update.failed": "The update did not work. The log has the details.",
+  "update.drag_to_applications": "Cutlery cannot replace itself where it is now (it was opened from the .dmg or from Downloads).\n\nIn the window that opened, drag Cutlery into Applications and choose Replace. This version will now close."
 }

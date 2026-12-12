@@ -1,9 +1,10 @@
 """Looks on GitHub for a newer Cutlery, downloads it and installs it.
 
-- find_update()     the newest release newer than this app, or None
-- download()        saves the release's file for this system, with progress
-- install_windows() swaps the running Cutlery.exe with the new one and starts it
-- open_dmg()        macOS: opens the new .dmg, to drag the app into Applications
+- find_update()            the newest release newer than this app, or None
+- download_and_install()   downloads it (with progress), puts it in place of
+                           the running app and starts it: Cutlery.exe on
+                           Windows, Cutlery.app (from the .dmg) on macOS
+- remove_leftovers()       at the next start, deletes the old version
 
 Only a built app (exe / .app) with a real version updates itself: running
 from the source code ("dev") never checks. Alpha and beta versions are
@@ -11,15 +12,18 @@ offered only to people already on an alpha or beta.
 """
 import json
 import os
+import shutil
 import ssl
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 import certifi
 
+from core.i18n import tr
 from core.version import VERSION
 
 REPOSITORY = "Cikappa2904/Cutlery"
@@ -27,6 +31,8 @@ RELEASES_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=20"
 # The file of each release to download, by how its name ends (see .github/workflows/build.yml)
 ASSET_ENDING = {"win32": "-windows.exe", "darwin": "-macos.dmg"}
 OLD_EXE_SUFFIX = ".old.exe"      # Windows: the replaced exe, deleted at the next start
+OLD_APP_NAME = ".Cutlery-old.app"  # macOS: the replaced app (hidden), deleted at the next start
+NEW_APP_NAME = ".Cutlery-new.app"  # macOS: the new app while it is being copied
 CHUNK_SIZE = 256 * 1024
 TIMEOUT_SECONDS = 20
 
@@ -89,10 +95,10 @@ def find_update(current: str = VERSION, platform: str = sys.platform):
 
 def download_path(update: Update) -> Path:
     """Windows: next to the running exe (it will take its place).
-    macOS: the Downloads folder."""
+    macOS: the temporary folder (the .dmg is deleted once installed)."""
     if sys.platform == "win32":
         return Path(sys.executable).with_name(update.file_name)
-    return Path.home() / "Downloads" / update.file_name
+    return Path(tempfile.gettempdir()) / update.file_name
 
 
 def download(update: Update, target: Path, ctx):
@@ -130,11 +136,40 @@ def _open(url: str):
 
 
 # --- Installing ----------------------------------------------------------------------
+# Both systems let a running app be renamed (not overwritten): the old one is
+# renamed out of the way, the new one takes its name and is started, and the
+# old one is deleted at the next start (remove_leftovers).
+
+def download_and_install(update: Update, ctx) -> bool:
+    """Run in the background with the progress window. Returns True when the new
+    version has been installed and started (this one should now close), False
+    when cancelled or when the user must finish by hand (see can_replace_itself)."""
+    downloaded = download_path(update)
+    download(update, downloaded, ctx)
+    if ctx.cancelled:
+        return False
+    if not can_replace_itself():
+        open_dmg(downloaded)
+        return False
+    ctx.log(tr("update.installing", version=update.version))
+    if sys.platform == "win32":
+        install_windows(downloaded)
+    else:
+        install_macos(downloaded)
+    return True
+
+
+def can_replace_itself() -> bool:
+    """macOS: False when the app's folder cannot be written (e.g. the app was opened
+    straight from the .dmg or from Downloads, where macOS runs it from a read-only copy)."""
+    if sys.platform == "win32":
+        return True
+    app = running_app()
+    return app is not None and os.access(app.parent, os.W_OK)
+
 
 def install_windows(new_exe: Path):
-    """Puts new_exe in place of the running Cutlery.exe and starts it.
-    Windows does not let a running exe be overwritten, but it can be renamed:
-    the old one becomes "Cutlery.old.exe" and is deleted at the next start."""
+    """Puts new_exe in place of the running Cutlery.exe and starts it."""
     current = Path(sys.executable)
     old = current.with_name(current.stem + OLD_EXE_SUFFIX)
     old.unlink(missing_ok=True)
@@ -149,16 +184,61 @@ def install_windows(new_exe: Path):
     subprocess.Popen([str(current)], env=environment, close_fds=True)
 
 
-def remove_old_exe():
-    """Windows, at start: deletes the exe left by the last update, if any."""
-    if sys.platform == "win32" and getattr(sys, "frozen", False):
-        current = Path(sys.executable)
-        try:
+def install_macos(dmg: Path):
+    """Copies Cutlery.app out of the .dmg (mounted out of sight), puts it in place
+    of the running app and starts it."""
+    app = running_app()
+    new_app = app.with_name(NEW_APP_NAME)
+    shutil.rmtree(new_app, ignore_errors=True)
+    mount_point = Path(tempfile.mkdtemp(prefix="cutlery-update-"))
+    _run(["hdiutil", "attach", str(dmg), "-nobrowse", "-readonly", "-mountpoint", str(mount_point)])
+    try:
+        # ditto copies an app exactly (links, permissions, signature)
+        _run(["ditto", str(mount_point / "Cutlery.app"), str(new_app)])
+    finally:
+        subprocess.run(["hdiutil", "detach", str(mount_point), "-quiet"], capture_output=True)
+        mount_point.rmdir()
+
+    old_app = app.with_name(OLD_APP_NAME)
+    shutil.rmtree(old_app, ignore_errors=True)
+    os.replace(app, old_app)
+    try:
+        os.replace(new_app, app)
+    except OSError:
+        os.replace(old_app, app)  # put the running one back
+        raise
+    dmg.unlink(missing_ok=True)
+    subprocess.Popen(["open", "-n", str(app)])  # -n: a new copy, even though this one is still open
+
+
+def running_app():
+    """macOS: the .app this program runs from (…/Cutlery.app/Contents/MacOS/Cutlery), or None."""
+    bundle = Path(sys.executable).resolve().parents[2]
+    return bundle if bundle.suffix == ".app" else None
+
+
+def remove_leftovers():
+    """At start: deletes the old version left by the last update, if any."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        if sys.platform == "win32":
+            current = Path(sys.executable)
             current.with_name(current.stem + OLD_EXE_SUFFIX).unlink(missing_ok=True)
-        except OSError:
-            pass  # still closing: it will go next time
+        elif running_app():
+            shutil.rmtree(running_app().with_name(OLD_APP_NAME), ignore_errors=True)
+    except OSError:
+        pass  # still closing: it will go next time
 
 
 def open_dmg(dmg: Path):
-    """macOS: opens the disk image in Finder, where the app is dragged into Applications."""
+    """macOS, when the app cannot replace itself: opens the disk image in Finder,
+    where the app is dragged into Applications."""
     subprocess.Popen(["open", str(dmg)])
+
+
+def _run(command: list):
+    """Runs a system command; if it fails, raises OSError with its message."""
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise OSError(f"{command[0]}: {(result.stderr or result.stdout).strip()}")

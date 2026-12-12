@@ -311,11 +311,14 @@ class MainWindow(QMainWindow):
             self.download_update(update)
 
     def download_update(self, update):
-        target = updater.download_path(update)
-        self.worker = ToolWorker(lambda ctx: updater.download(update, target, ctx))
+        """Downloads and installs in the background; then the new version opens
+        and this one closes."""
+        self.store_tool_values()
+        self.settings.save()  # before the new version starts and reads them
+        self.worker = ToolWorker(lambda ctx: updater.download_and_install(update, ctx))
         self.worker.log_line.connect(self.append_log)
         self.worker.progress.connect(self.on_progress)
-        self.worker.finished_with.connect(lambda status: self.on_update_downloaded(status, target))
+        self.worker.finished_with.connect(self.on_update_finished)
         self.set_running(True)
         self.progress_window = ProgressWindow(tr("update.title"), self,
                                               step=tr("update.downloading", version=update.version))
@@ -323,8 +326,9 @@ class MainWindow(QMainWindow):
         self.progress_window.show()
         self.worker.start()
 
-    def on_update_downloaded(self, status: str, downloaded: Path):
+    def on_update_finished(self, status: str):
         self.worker.wait()
+        installed = self.worker.result
         self.worker = None
         self.progress_window.finish()
         self.progress_window = None
@@ -332,20 +336,12 @@ class MainWindow(QMainWindow):
         if status == "error":
             QMessageBox.warning(self, tr("update.title"), tr("update.failed"))
             self.show_log()
-        if status != "ok":
-            return
-        self.store_tool_values()
-        self.settings.save()  # before the new version starts and reads them
-        try:
-            if sys.platform == "win32":
-                updater.install_windows(downloaded)  # the new version opens by itself
-            else:
-                updater.open_dmg(downloaded)
-                QMessageBox.information(self, tr("update.title"), tr("update.drag_to_applications"))
-        except OSError as error:
-            QMessageBox.warning(self, tr("update.title"), tr("update.install_failed", error=error))
-            return
-        self.close()
+        elif status == "ok" and installed:
+            self.close()  # the new version is already opening
+        elif status == "ok":
+            # macOS, app in a folder it cannot write to: the .dmg is open in Finder
+            QMessageBox.information(self, tr("update.title"), tr("update.drag_to_applications"))
+            self.close()
 
     # --- Closing ----------------------------------------------------------------------
 
@@ -368,7 +364,7 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Cutlery")
-    updater.remove_old_exe()
+    updater.remove_leftovers()
 
     settings = Settings()
     default_language = "it" if QLocale.system().name().startswith("it") else "en"

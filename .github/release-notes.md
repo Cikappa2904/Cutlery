@@ -8,7 +8,7 @@
 ## Updates
 
 When a new version is out, Cutlery asks at start whether to download it.
-On Windows it replaces itself and reopens; on macOS it opens the new `.dmg`, to drag into Applications again.
+It downloads the new version, replaces itself and reopens, on Windows and on macOS.
 
 ## First launch
 
