@@ -23,5 +23,5 @@ The app is not signed yet, so the system asks for confirmation the first time:
 
 - **Project Manager**: copies a project and all its media into one folder, without changing anything
 - **Convert to older version**: saves a copy of a project that an older Premiere (2026 back to 2020) can open
-- **Remove Content Credentials**: removes C2PA metadata without recompressing, from the PNGs in a folder or every PNG imported in a project
+- **Remove Content Credentials**: removes C2PA metadata from PNG images and MP4/MOV videos (e.g. from Gemini/Veo) without recompressing: in a folder, or every one imported in a project
 - **Clean media cache**: empties Premiere's media cache and peak files

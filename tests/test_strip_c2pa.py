@@ -9,7 +9,7 @@ from pathlib import Path
 from core import i18n
 from core.base_tool import RunContext
 from test_project_collector import make_project
-from tools.strip_c2pa import PNG_SIGNATURE, StripC2PA, clean_png, short_names
+from tools.strip_c2pa import C2PA_BOX_UUID, PNG_SIGNATURE, StripC2PA, clean_png, short_names
 
 
 def chunk(ctype: bytes, data: bytes) -> bytes:
@@ -86,7 +86,7 @@ class ToolRunTest(unittest.TestCase):
         ctx = self.run_tool(dry_run=True)
         self.assertEqual(self.dirty.read_bytes(), before)
         self.assertFalse(self.backup_root.exists())
-        self.assertIn("1 PNG to clean out of 2", ctx.lines[-1])
+        self.assertIn("1 files to clean out of 2", ctx.lines[-1])
 
     def test_clean_with_backup(self):
         original = self.dirty.read_bytes()
@@ -119,7 +119,7 @@ class ProjectModeTest(unittest.TestCase):
         self.video = job / "gfx" / "clip.mov"
         for path in (self.used, self.unused, self.not_imported):
             path.write_bytes(make_png([C2PA_CHUNK]))
-        self.video.write_bytes(b"not a png")
+        self.video.write_bytes(make_video(c2pa=False))
         missing = job / "gfx" / "gone.png"
         self.project = make_project(base, used=[str(self.used), str(self.video)],
                                     unused=[str(self.unused), str(missing)])
@@ -143,13 +143,13 @@ class ProjectModeTest(unittest.TestCase):
         self.assertEqual(self.used.read_bytes(), make_png())
         self.assertEqual(self.unused.read_bytes(), make_png())
         self.assertEqual(self.not_imported.read_bytes(), make_png([C2PA_CHUNK]))  # untouched
-        self.assertEqual(self.video.read_bytes(), b"not a png")
+        self.assertEqual(self.video.read_bytes(), make_video(c2pa=False))
         self.assertEqual(self.project.read_bytes(), self.project_bytes)          # project unchanged
         # Backups keep the folders the PNGs share (gfx/, stills/)
         self.assertTrue((self.backup_root / "gfx" / "title_originale.png").is_file())
         self.assertTrue((self.backup_root / "stills" / "frame_originale.png").is_file())
         self.assertTrue(any("missing, skipped" in line and "gone.png" in line for line in ctx.lines))
-        self.assertIn("Done: 2 PNG cleaned out of 2 found.", ctx.lines[-1])
+        self.assertIn("Done: 2 files cleaned out of 3 found.", ctx.lines[-1])  # the .mov has no C2PA
 
     def test_preview_changes_nothing(self):
         self.run_tool(dry_run=True)
@@ -165,6 +165,72 @@ class ProjectModeTest(unittest.TestCase):
         a, b = Path("/job/gfx/a.png").resolve(), Path("/job/stills/b.png").resolve()
         self.assertEqual(short_names([a, b]), {a: Path("gfx/a.png"), b: Path("stills/b.png")})
         self.assertEqual(short_names([a]), {a: Path("a.png")})
+
+
+def box(box_type: bytes, content: bytes) -> bytes:
+    return struct.pack(">I4s", 8 + len(content), box_type) + content
+
+
+def make_video(c2pa=True) -> bytes:
+    """A tiny MP4 shaped like Gemini's: ftyp, C2PA uuid box, moov, mdat."""
+    parts = [box(b"ftyp", b"mp42\x00\x00\x00\x00isommp42")]
+    if c2pa:
+        parts.append(box(b"uuid", C2PA_BOX_UUID + b"\x00jumb jumd c2pa c2pa.claim.v2 c2pa.signature"))
+    parts.append(box(b"uuid", bytes(16) + b"some other uuid box, kept"))
+    parts.append(box(b"moov", box(b"mvhd", bytes(100))))
+    parts.append(box(b"mdat", b"video and audio frames" * 50))
+    return b"".join(parts)
+
+
+class VideoTest(unittest.TestCase):
+    def setUp(self):
+        i18n.load_app_strings()
+        i18n.set_language("en")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = Path(self.tmp.name) / "Clips"
+        self.folder.mkdir()
+        self.video = self.folder / "veo.mp4"
+        self.video.write_bytes(make_video())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_tool(self):
+        values = {"source": "folder", "folder": str(self.folder), "project": "",
+                  "backup": True, "backup_folder": ""}
+        ctx = ListContext()
+        StripC2PA().run(values, ctx)
+        return ctx
+
+    def test_c2pa_box_becomes_free_and_nothing_moves(self):
+        original = self.video.read_bytes()
+        self.run_tool()
+        cleaned = self.video.read_bytes()
+        self.assertEqual(len(cleaned), len(original))
+        self.assertNotIn(b"c2pa", cleaned)
+        start = original.index(C2PA_BOX_UUID) - 8
+        size = struct.unpack(">I", original[start:start + 4])[0]
+        self.assertEqual(cleaned[start:start + 8], struct.pack(">I4s", size, b"free"))
+        self.assertEqual(cleaned[start + 8:start + size], bytes(size - 8))
+        self.assertEqual(cleaned[:start], original[:start])                 # before: identical
+        self.assertEqual(cleaned[start + size:], original[start + size:])   # after: identical
+        backup = Path(self.tmp.name) / "Clips_originali_c2pa" / "veo_originale.mp4"
+        self.assertEqual(backup.read_bytes(), original)
+
+    def test_video_without_c2pa_is_untouched(self):
+        self.video.write_bytes(make_video(c2pa=False))
+        before = self.video.read_bytes()
+        ctx = self.run_tool()
+        self.assertEqual(self.video.read_bytes(), before)
+        self.assertIn("Done: 0 files cleaned out of 1 found.", ctx.lines[-1])
+
+    def test_broken_video_is_reported_and_left_alone(self):
+        broken = make_video()[:60]   # cut in the middle of the C2PA box
+        self.video.write_bytes(broken)
+        ctx = self.run_tool()
+        self.assertEqual(self.video.read_bytes(), broken)
+        self.assertTrue(any("not a valid MP4/MOV" in line for line in ctx.lines))
+        self.assertEqual(list(self.folder.iterdir()), [self.video])   # no temporary files left
 
 
 if __name__ == "__main__":

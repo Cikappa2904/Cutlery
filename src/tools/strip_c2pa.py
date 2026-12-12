@@ -1,15 +1,18 @@
-"""Tool: remove Content Credentials (C2PA) from PNG files.
+"""Tool: remove Content Credentials (C2PA) from PNG images and MP4/MOV videos.
 
-The PNGs are taken from a folder (and its subfolders), or from a Premiere
-project: every PNG imported in it, wherever it is on disk.
+The files are taken from a folder (and its subfolders), or from a Premiere
+project: every PNG and video imported in it, wherever it is on disk.
 
-Pixels are not recompressed: only the C2PA metadata chunks are removed, so the
-image stays bit-for-bit identical. Each cleaned file keeps its name and path,
-so Premiere links stay valid.
+Nothing is recompressed:
+- PNG: the C2PA chunks are removed, the pixels stay bit-for-bit identical.
+- MP4/MOV: the C2PA box (a top-level "uuid" box, e.g. in Gemini/Veo videos)
+  becomes an empty "free" box of the same size. Nothing else in the file
+  moves, so video and audio stay bit-for-bit identical at the same offsets.
+Each cleaned file keeps its name and path, so Premiere links stay valid.
 
 Originals are moved (optional) to a folder next to the chosen folder or
 project, named "<FOLDER>_originali_c2pa" / "<Project>_originali_c2pa", with
-the same subfolders and "_originale" added to the file name. PNGs without
+the same subfolders and "_originale" added to the file name. Files without
 C2PA are never touched, and the project file itself is never changed.
 
 Also usable from the command line (from the src folder):
@@ -24,7 +27,7 @@ from pathlib import Path
 from core.base_tool import CheckOption, ChoiceOption, FileOption, FolderOption, Tool
 from core.i18n import tr
 from core.prproj import read_media
-from core.util import unused_path
+from core.util import format_size, unused_path
 
 # Names kept from the original script, so existing backups look the same.
 BACKUP_FOLDER_SUFFIX = "_originali_c2pa"
@@ -32,6 +35,8 @@ BACKUP_FILE_SUFFIX = "_originale"
 TMP_SUFFIX = ".c2pa_tmp"
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+VIDEO_EXTENSIONS = (".mp4", ".mov", ".m4v")
+CLEANABLE_EXTENSIONS = (".png", *VIDEO_EXTENSIONS)
 
 # caBX = official C2PA chunk in PNG files.
 DROP_CHUNKS = {b"caBX"}
@@ -88,6 +93,57 @@ def clean_png(data: bytes):
     return bytes(cleaned), removed
 
 
+# --- MP4 / MOV cleaning ------------------------------------------------------------
+# A video is a list of "boxes": 4-byte size, 4-byte type, content. C2PA lives in
+# a top-level "uuid" box whose first 16 bytes are the C2PA identifier below.
+
+C2PA_BOX_UUID = bytes.fromhex("d8fec3d61b0e483c92975828877ec481")
+ZEROS_CHUNK = 1024 * 1024
+
+
+def find_c2pa_boxes(path: Path) -> list:
+    """The top-level C2PA boxes of an MP4/MOV, as (offset, size) pairs.
+    Only the box headers are read, so even huge videos are quick."""
+    found = []
+    file_size = path.stat().st_size
+    with open(path, "rb") as file:
+        offset = 0
+        while offset + 8 <= file_size:
+            file.seek(offset)
+            header = file.read(32)
+            size, box_type = struct.unpack(">I4s", header[:8])
+            header_size = 8
+            if size == 1:      # 64-bit size follows the type
+                size = struct.unpack(">Q", header[8:16])[0]
+                header_size = 16
+            elif size == 0:    # box runs to the end of the file
+                size = file_size - offset
+            if size < header_size or offset + size > file_size:
+                raise ValueError(tr("strip_c2pa.err_not_video"))
+            if box_type == b"uuid" and header[header_size:header_size + 16] == C2PA_BOX_UUID:
+                found.append((offset, size))
+            offset += size
+    return found
+
+
+def blank_boxes(path: Path, boxes: list):
+    """Turns each (offset, size) box into a "free" box of the same size, full of
+    zeros: players skip it, and nothing else in the file moves."""
+    with open(path, "r+b") as file:
+        for offset, size in boxes:
+            file.seek(offset)
+            if size <= 0xFFFFFFFF:
+                header = struct.pack(">I4s", size, b"free")
+            else:
+                header = struct.pack(">I4sQ", 1, b"free", size)
+            file.write(header)
+            remaining = size - len(header)
+            while remaining:
+                count = min(remaining, ZEROS_CHUNK)
+                file.write(bytes(count))
+                remaining -= count
+
+
 # --- The tool ----------------------------------------------------------------------
 
 class StripC2PA(Tool):
@@ -123,9 +179,9 @@ class StripC2PA(Tool):
     def run(self, values, ctx):
         # names: the short name of each file, used in the log and inside the backup folder
         if values.get("source") == "project":
-            files, names, backup_root = self.project_pngs(values, ctx)
+            files, names, backup_root = self.project_files(values, ctx)
         else:
-            files, names, backup_root = self.folder_pngs(values, ctx)
+            files, names, backup_root = self.folder_files(values, ctx)
         backup = values.get("backup", True)
         if not ctx.dry_run:
             ctx.log(tr("strip_c2pa.backup_at", folder=backup_root) if backup else tr("strip_c2pa.no_backup"))
@@ -153,29 +209,31 @@ class StripC2PA(Tool):
             summary += " " + tr("strip_c2pa.summary_errors", errors=errors)
         ctx.log(summary)
 
-    # --- Which PNGs --------------------------------------------------------------
+    # --- Which files ---------------------------------------------------------------
 
-    def folder_pngs(self, values, ctx):
-        """Every PNG in the folder and its subfolders.
+    def folder_files(self, values, ctx):
+        """Every PNG and video in the folder and its subfolders.
         Backup: "<FOLDER>_originali_c2pa" next to the folder."""
         root = Path(values["folder"]).resolve()
         backup_root = self.backup_parent(values, root.parent) / f"{root.name}{BACKUP_FOLDER_SUFFIX}"
         files = sorted(
             path for path in root.rglob("*")
-            if path.is_file() and path.suffix.lower() == ".png" and not path.is_relative_to(backup_root)
+            if path.is_file() and path.suffix.lower() in CLEANABLE_EXTENSIONS
+            and not path.is_relative_to(backup_root)
         )
         ctx.log(tr("strip_c2pa.start", folder=root))
         return files, {path: path.relative_to(root) for path in files}, backup_root
 
-    def project_pngs(self, values, ctx):
-        """Every PNG imported in the project, wherever it is.
+    def project_files(self, values, ctx):
+        """Every PNG and video imported in the project, wherever it is.
         Backup: "<Project>_originali_c2pa" next to the project."""
         project = Path(values["project"]).resolve()
         backup_root = self.backup_parent(values, project.parent) / f"{project.stem}{BACKUP_FOLDER_SUFFIX}"
-        pngs = [media for media in read_media(project) if media.path.lower().endswith(".png")]
-        files = sorted(Path(media.path) for media in pngs if media.exists)
+        imported = [media for media in read_media(project)
+                    if media.path.lower().endswith(CLEANABLE_EXTENSIONS)]
+        files = sorted(Path(media.path) for media in imported if media.exists)
         ctx.log(tr("strip_c2pa.start_project", project=project, n=len(files)))
-        for media in pngs:
+        for media in imported:
             if not media.exists:
                 ctx.log(tr("strip_c2pa.missing", file=media.path))
         return files, short_names(files), backup_root
@@ -189,7 +247,19 @@ class StripC2PA(Tool):
     def clean_file(self, path: Path, name: Path, backup_root, ctx) -> bool:
         """Cleans one file. Returns True if it had C2PA.
         `name` is its short name, also its place inside backup_root."""
-        cleaned, removed = clean_png(path.read_bytes())
+        if path.suffix.lower() == ".png":
+            cleaned, removed = clean_png(path.read_bytes())
+
+            def write_cleaned(target):
+                target.write_bytes(cleaned)
+        else:
+            boxes = find_c2pa_boxes(path)
+            removed = [f"uuid C2PA ({format_size(size)})" for _, size in boxes]
+
+            def write_cleaned(target):
+                shutil.copyfile(path, target)  # then only the C2PA bytes are changed
+                blank_boxes(target, boxes)
+
         if not removed:
             ctx.log(tr("strip_c2pa.nothing", file=name))
             return False
@@ -201,7 +271,11 @@ class StripC2PA(Tool):
 
         # 1) write the cleaned version to a temporary file next to the original
         tmp = path.with_name(path.name + TMP_SUFFIX)
-        tmp.write_bytes(cleaned)
+        try:
+            write_cleaned(tmp)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
 
         if backup_root is None:
             # 2) no backup: replace the original directly
@@ -249,7 +323,7 @@ if __name__ == "__main__":
     from core import i18n
     from core.base_tool import ConsoleContext
 
-    parser = argparse.ArgumentParser(description="Remove C2PA metadata from PNG files.")
+    parser = argparse.ArgumentParser(description="Remove C2PA metadata from PNG and MP4/MOV files.")
     parser.add_argument("folder")
     parser.add_argument("--preview", action="store_true", help="report only, change nothing")
     parser.add_argument("--no-backup", action="store_true", help="overwrite originals")

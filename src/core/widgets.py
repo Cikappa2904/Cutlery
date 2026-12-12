@@ -288,7 +288,10 @@ class OptionsForm(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         layout = QFormLayout()
-        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)  # macOS default keeps fields tiny
+        # The same look on every system (macOS would keep fields tiny and labels on the right)
+        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        layout.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        layout.setFormAlignment(Qt.AlignLeft | Qt.AlignTop)
         outer.addLayout(layout)
         self.form_layout = layout
 
@@ -304,6 +307,8 @@ class OptionsForm(QWidget):
                 layout.addRow(tr(opt.label_key), field)
             elif isinstance(opt, CheckOption):
                 field = QCheckBox(tr(opt.label_key))
+                # macOS sizes the box for its small square and cuts the bottom of the text
+                field.setMinimumHeight(field.fontMetrics().height() + 6)
                 field.setChecked(bool(values.get(opt.key, opt.default)))
                 field.toggled.connect(self._on_choice_changed)
                 layout.addRow(field)  # whole row, aligned left like the labels
