@@ -290,6 +290,7 @@ class OptionsForm(QWidget):
         layout = QFormLayout()
         layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)  # macOS default keeps fields tiny
         outer.addLayout(layout)
+        self.form_layout = layout
 
         for opt in self.options:
             if isinstance(opt, (FolderOption, FileOption)):
@@ -335,23 +336,7 @@ class OptionsForm(QWidget):
                 layout.insertRow(layout.getWidgetPosition(field)[0] + 1, note)
                 self.notes[opt.key] = note
         self._refresh_notes()
-
-        # Fields that depend on a checkbox are shown only when it is ticked.
-        def show(field, visible):
-            if isinstance(field, FileListField):
-                field.setVisible(visible)
-            else:
-                layout.setRowVisible(field, visible)  # hides the label too
-                key = next(k for k, f in self.fields.items() if f is field)
-                if key in self.notes:
-                    layout.setRowVisible(self.notes[key], visible)
-
-        for opt in self.options:
-            if opt.depends_on and opt.depends_on in self.fields:
-                box = self.fields[opt.depends_on]
-                target = self.fields[opt.key]
-                show(target, box.isChecked())
-                box.toggled.connect(lambda checked, t=target: show(t, checked))
+        self._update_visibility()
 
     def has_file_list(self) -> bool:
         """True if the form has a file list, which should take the free height."""
@@ -369,12 +354,49 @@ class OptionsForm(QWidget):
             file_list.clear()
 
     def _on_choice_changed(self, *_):
-        # A checkbox or choice only changes which rows are ticked.
+        # A checkbox or choice only changes which rows are shown and ticked.
         self._refresh_notes()
+        self._update_visibility()
         values = self.values()
         for file_list in self._lists():
             if file_list.entries is not None:
                 file_list.update_ticks(lambda entry: self.tool.is_selected(entry, values))
+
+    # --- Showing and hiding (depends_on) ---------------------------------------
+
+    def _is_wanted(self, opt, values) -> bool:
+        """Whether an option's depends_on condition holds:
+        "backup" = the checkbox is ticked, "source=project" = the choice is "project"."""
+        if not opt.depends_on:
+            return True
+        key, _, wanted = opt.depends_on.partition("=")
+        return values.get(key) == wanted if wanted else bool(values.get(key))
+
+    def _update_visibility(self):
+        values = self.values()
+        for opt in self.options:
+            field = self.fields.get(opt.key)
+            if field is None:
+                continue
+            visible = self._is_wanted(opt, values)
+            if isinstance(field, FileListField):
+                field.setVisible(visible)
+                continue
+            self.form_layout.setRowVisible(field, visible)  # hides the label too
+            if opt.key in self.notes:
+                self.form_layout.setRowVisible(self.notes[opt.key], visible)
+
+    def _reveal(self, opt):
+        """Changes the checkbox or choice that hides `opt`, so it is shown
+        (e.g. a dropped .prproj switches the tool to "project")."""
+        if not opt.depends_on:
+            return
+        key, _, wanted = opt.depends_on.partition("=")
+        control = self.fields.get(key)
+        if isinstance(control, QCheckBox):
+            control.setChecked(True)
+        elif isinstance(control, QComboBox):
+            control.setCurrentIndex(max(control.findData(wanted), 0))
 
     def _refresh_notes(self):
         values = self.values()
@@ -405,13 +427,16 @@ class OptionsForm(QWidget):
                 if not isinstance(self.fields[key], FileListField)}
 
     def drop_hint(self) -> str:
-        """Text of the drop zone, based on the first option that accepts drops:
-        "Drop a .prproj file here" or "Drop a folder here"."""
-        for opt in self._drop_options():
-            if isinstance(opt, FileOption):
-                return tr("drop.hint_file", ext=" / ".join(opt.extensions))
-            return tr("drop.hint_folder")
-        return ""
+        """Text of the drop zone, based on the options that accept drops:
+        "Drop a .prproj file here", "Drop a folder here" or both."""
+        options = self._drop_options()
+        extensions = [ext for opt in options if isinstance(opt, FileOption) for ext in opt.extensions]
+        takes_folder = any(isinstance(opt, FolderOption) for opt in options)
+        if extensions and takes_folder:
+            return tr("drop.hint_both", ext=" / ".join(extensions))
+        if extensions:
+            return tr("drop.hint_file", ext=" / ".join(extensions))
+        return tr("drop.hint_folder") if takes_folder else ""
 
     def _drop_options(self):
         return [opt for opt in self.options
@@ -419,16 +444,21 @@ class OptionsForm(QWidget):
 
     def accept_drop(self, paths: list):
         """Puts dropped items in the fields that accept drops:
-        a matching file in a FileOption, a folder in the first FolderOption."""
+        a matching file in a FileOption, otherwise a folder in the first FolderOption.
+        If that field is hidden (depends_on), it is shown."""
         paths = [Path(p) for p in paths]
-        for opt in self._drop_options():
+        options = self._drop_options()
+        for opt in options:
             if isinstance(opt, FileOption):
                 match = next((p for p in paths if p.is_file() and (
                     not opt.extensions or p.suffix.lower() in opt.extensions)), None)
                 if match:
                     self.fields[opt.key].set_value(str(match))
+                    self._reveal(opt)
                     return
-            else:
+        for opt in options:
+            if isinstance(opt, FolderOption):
                 folder = paths[0] if paths[0].is_dir() else paths[0].parent
                 self.fields[opt.key].set_value(str(folder))
+                self._reveal(opt)
                 return

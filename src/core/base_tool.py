@@ -24,7 +24,8 @@ from dataclasses import dataclass, field
 # --- Options -----------------------------------------------------------------
 # Each option becomes a row in the tool's panel. `key` is the name used in
 # `values` passed to run(); `label_key` is the translation key of its label.
-# `depends_on` is the key of a CheckOption: the row is shown only when it is ticked.
+# `depends_on` hides the row unless a condition holds: "backup" = the CheckOption
+# "backup" is ticked; "source=project" = the ChoiceOption "source" is set to "project".
 
 @dataclass
 class FolderOption:
