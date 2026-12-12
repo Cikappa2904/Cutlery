@@ -3,7 +3,12 @@
 ## Download
 
 - **Windows**: `Cutlery-…-windows.exe`, a single file: no installation needed.
-- **macOS** (Apple Silicon, M1 and newer): `Cutlery-…-macos.zip`, unzip it and move `Cutlery.app` to Applications.
+- **macOS** (Apple Silicon, M1 and newer): `Cutlery-…-macos.dmg`, open it and drag Cutlery into Applications.
+
+## Updates
+
+When a new version is out, Cutlery asks at start whether to download it.
+On Windows it replaces itself and reopens; on macOS it opens the new `.dmg`, to drag into Applications again.
 
 ## First launch
 

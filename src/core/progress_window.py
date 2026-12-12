@@ -13,14 +13,14 @@ from core.i18n import tr
 class ProgressWindow(QDialog):
     cancel_requested = Signal()
 
-    def __init__(self, title: str, parent):
+    def __init__(self, title: str, parent, step: str = ""):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowModality(Qt.WindowModal)
         self.setMinimumWidth(460)
         self.finished_work = False
 
-        self.step_label = QLabel(tr("progress.working"))   # the tool's latest log line
+        self.step_label = QLabel(step or tr("progress.working"))   # then: the tool's latest log line
         self.bar = QProgressBar()
         self.bar.setRange(0, 0)  # "busy" animation until the tool reports progress
         self.cancel_button = QPushButton(tr("btn.cancel"))

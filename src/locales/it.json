@@ -128,5 +128,13 @@
   "cache.error": "  ERRORE su {path}: {error}",
   "cache.stopped": "Interrotto dall'utente.",
   "cache.done": "Fatto: liberati {size}.",
-  "cache.done_errors": "{errors} elementi non si possono eliminare: Premiere è ancora aperto?"
+  "cache.done_errors": "{errors} elementi non si possono eliminare: Premiere è ancora aperto?",
+  "update.title": "Aggiornamento",
+  "update.available": "È disponibile Cutlery {version} (tu hai la {current}).\n\nScaricarla adesso? ({size})",
+  "update.btn_update": "Aggiorna",
+  "update.btn_later": "Più tardi",
+  "update.downloading": "Download di Cutlery {version}...",
+  "update.failed": "Il download non è riuscito. I dettagli sono nel log.",
+  "update.install_failed": "Non è stato possibile installare l'aggiornamento: {error}",
+  "update.drag_to_applications": "Nella finestra che si è aperta, trascina Cutlery in Applicazioni e scegli Sostituisci.\n\nOra questa versione di Cutlery si chiude."
 }

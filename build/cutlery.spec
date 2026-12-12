@@ -13,6 +13,8 @@ APP = "Cutlery"
 SRC = os.path.normpath(os.path.join(SPECPATH, "..", "src"))
 sys.path.insert(0, SRC)  # lets collect_submodules find core and tools
 
+from core.version import VERSION  # noqa: E402  (needs SRC in sys.path)
+
 # Python modules never used by the app
 EXCLUDE_MODULES = [
     "PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtOpenGL",
@@ -49,4 +51,6 @@ if sys.platform == "win32":
 else:
     exe = EXE(pyz, a.scripts, exclude_binaries=True, name=APP, console=False)
     coll = COLLECT(exe, a.binaries, a.datas, name=APP)
-    app = BUNDLE(coll, name=f"{APP}.app", bundle_identifier="com.cutlery.app")
+    # macOS shows only numbers as the app's version (0.1.0-alpha.2 -> 0.1.0)
+    app = BUNDLE(coll, name=f"{APP}.app", bundle_identifier="com.cutlery.app",
+                 version=VERSION.split("-")[0] if VERSION != "dev" else "0.0.0")

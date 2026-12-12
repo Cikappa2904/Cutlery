@@ -26,7 +26,7 @@ pip install -r build/requirements.txt     (also installs requirements.txt)
 python build/build.py
 ```
 
-Windows: `build/dist/Cutlery.exe` (single file). macOS: `build/dist/Cutlery.app`, to be built on a Mac.
+Windows: `build/dist/Cutlery.exe` (single file). macOS: `build/dist/Cutlery.app` and `Cutlery.dmg`, to be built on a Mac.
 The app is not signed: on first launch Windows SmartScreen asks for "More info > Run anyway",
 macOS asks to confirm in System Settings > Privacy & Security.
 

@@ -19,12 +19,14 @@ from PySide6.QtWidgets import (
     QToolButton, QVBoxLayout, QWidget,
 )
 
-from core import i18n
+from core import i18n, updater
 from core.i18n import tr
 from core.log_window import LogWindow
 from core.progress_window import ProgressWindow
 from core.settings import Settings
 from core.tool_loader import load_tools
+from core.util import format_size
+from core.version import VERSION
 from core.widgets import DropZone, OptionsForm, flag_icon, note_icon
 from core.worker import ToolWorker
 
@@ -39,6 +41,7 @@ class MainWindow(QMainWindow):
         self.current_tool = None
         self.form = None
         self.pending_list_key = ""   # file list waiting for an analysis result
+        self.update_checker = None   # looks for a new version on GitHub, at start
 
         # The log is a separate window, created once and kept for the whole session.
         self.log_window = LogWindow()
@@ -51,7 +54,7 @@ class MainWindow(QMainWindow):
     # --- Building the interface -------------------------------------------------
 
     def build_ui(self):
-        self.setWindowTitle("Cutlery")
+        self.setWindowTitle("Cutlery" if VERSION == "dev" else f"Cutlery {VERSION}")
 
         central = QWidget()
         root = QVBoxLayout(central)
@@ -281,6 +284,71 @@ class MainWindow(QMainWindow):
         self.form = None
         self.build_ui()
 
+    # --- Updates ----------------------------------------------------------------------
+
+    def check_for_updates(self):
+        """Looks on GitHub in the background; asks only if there is a newer version."""
+        if not updater.can_update():
+            return
+        self.update_checker = ToolWorker(lambda ctx: updater.find_update())
+        self.update_checker.log_line.connect(self.log_window.append)  # errors go to the log
+        self.update_checker.finished_with.connect(self.on_update_checked)
+        self.update_checker.start()
+
+    def on_update_checked(self, status: str):
+        self.update_checker.wait()
+        update = self.update_checker.result
+        self.update_checker = None
+        if status != "ok" or update is None or self.worker:
+            return  # no update, no connection, or a tool is working: ask next time
+        question = QMessageBox(QMessageBox.Question, tr("update.title"),
+                               tr("update.available", version=update.version, current=VERSION,
+                                  size=format_size(update.file_size)), parent=self)
+        update_button = question.addButton(tr("update.btn_update"), QMessageBox.AcceptRole)
+        question.addButton(tr("update.btn_later"), QMessageBox.RejectRole)
+        question.exec()
+        if question.clickedButton() is update_button:
+            self.download_update(update)
+
+    def download_update(self, update):
+        target = updater.download_path(update)
+        self.worker = ToolWorker(lambda ctx: updater.download(update, target, ctx))
+        self.worker.log_line.connect(self.append_log)
+        self.worker.progress.connect(self.on_progress)
+        self.worker.finished_with.connect(lambda status: self.on_update_downloaded(status, target))
+        self.set_running(True)
+        self.progress_window = ProgressWindow(tr("update.title"), self,
+                                              step=tr("update.downloading", version=update.version))
+        self.progress_window.cancel_requested.connect(self.cancel_run)
+        self.progress_window.show()
+        self.worker.start()
+
+    def on_update_downloaded(self, status: str, downloaded: Path):
+        self.worker.wait()
+        self.worker = None
+        self.progress_window.finish()
+        self.progress_window = None
+        self.set_running(False)
+        if status == "error":
+            QMessageBox.warning(self, tr("update.title"), tr("update.failed"))
+            self.show_log()
+        if status != "ok":
+            return
+        self.store_tool_values()
+        self.settings.save()  # before the new version starts and reads them
+        try:
+            if sys.platform == "win32":
+                updater.install_windows(downloaded)  # the new version opens by itself
+            else:
+                updater.open_dmg(downloaded)
+                QMessageBox.information(self, tr("update.title"), tr("update.drag_to_applications"))
+        except OSError as error:
+            QMessageBox.warning(self, tr("update.title"), tr("update.install_failed", error=error))
+            return
+        self.close()
+
+    # --- Closing ----------------------------------------------------------------------
+
     def closeEvent(self, event):
         if self.worker:
             if QMessageBox.question(self, "Cutlery", tr("msg.close_running")) != QMessageBox.Yes:
@@ -288,6 +356,8 @@ class MainWindow(QMainWindow):
                 return
             self.worker.requestInterruption()
             self.worker.wait()
+        if self.update_checker:
+            self.update_checker.wait()  # a few seconds at most
         self.store_tool_values()
         self.settings.set("window_size", [self.width(), self.height()])
         self.settings.save()
@@ -298,6 +368,7 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Cutlery")
+    updater.remove_old_exe()
 
     settings = Settings()
     default_language = "it" if QLocale.system().name().startswith("it") else "en"
@@ -314,12 +385,23 @@ def main():
             f"errors: {len(errors)}",
             *errors,
             f"language test: {tr('btn.run')}",
+            f"version: {VERSION}",
+            f"certificates: {'ok' if updater.certificates_found() else 'MISSING'}",
         ]
+        # CUTLERY_SELFTEST_UPDATE=<version>: also asks GitHub what that version would update to
+        pretend_version = os.environ.get("CUTLERY_SELFTEST_UPDATE")
+        if pretend_version:
+            try:
+                found = updater.find_update(pretend_version)
+                report.append(f"update from {pretend_version}: {found.file_name if found else 'none'}")
+            except Exception as error:
+                report.append(f"update check failed: {error}")
         Path(selftest_file).write_text("\n".join(report) + "\n", encoding="utf-8")
         sys.exit(0)
 
     window = MainWindow(tools, settings, errors)
     window.show()
+    window.check_for_updates()
     sys.exit(app.exec())
 
 

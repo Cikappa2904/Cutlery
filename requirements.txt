@@ -1,1 +1,2 @@
 PySide6>=6.7
+certifi    # HTTPS certificates for the update check (the Mac build has none of its own)
