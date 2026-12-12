@@ -208,7 +208,12 @@ def install_macos(dmg: Path):
         os.replace(old_app, app)  # put the running one back
         raise
     dmg.unlink(missing_ok=True)
-    subprocess.Popen(["open", "-n", str(app)])  # -n: a new copy, even though this one is still open
+    open_app(app)
+
+
+def open_app(app: Path):
+    """macOS: starts the app; -n opens a new copy even though this one is still open."""
+    subprocess.Popen(["open", "-n", str(app)])
 
 
 def running_app():
