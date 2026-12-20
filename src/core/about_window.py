@@ -14,7 +14,7 @@ from core.i18n import tr
 from core.version import VERSION
 from core.worker import ToolWorker
 
-AUTHOR = "Claudio"
+AUTHOR = "Cikappa2904"
 AUTHOR_URL = "https://github.com/Cikappa2904"
 REPOSITORY_URL = f"https://github.com/{updater.REPOSITORY}"
 LICENSE_URL = f"{REPOSITORY_URL}/blob/main/LICENSE"
