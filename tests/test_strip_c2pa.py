@@ -8,8 +8,10 @@ from pathlib import Path
 
 from core import i18n
 from core.base_tool import RunContext
+from core.c2pa import C2PA_BOX_UUID, PNG_SIGNATURE, clean_png
 from test_project_collector import make_project
-from tools.strip_c2pa import C2PA_BOX_UUID, PNG_SIGNATURE, StripC2PA, clean_png, short_names
+from tools.project_collector import ProjectCollector
+from tools.strip_c2pa import StripC2PA, short_names
 
 
 def chunk(ctype: bytes, data: bytes) -> bytes:
@@ -231,6 +233,50 @@ class VideoTest(unittest.TestCase):
         self.assertEqual(self.video.read_bytes(), broken)
         self.assertTrue(any("not a valid MP4/MOV" in line for line in ctx.lines))
         self.assertEqual(list(self.folder.iterdir()), [self.video])   # no temporary files left
+
+
+class ProjectManagerTest(unittest.TestCase):
+    """Project Manager's "remove Content Credentials" option: only the copies change."""
+
+    def setUp(self):
+        i18n.load_app_strings()
+        i18n.set_language("en")
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        (base / "media").mkdir()
+        self.png = base / "media" / "title.png"
+        self.png.write_bytes(make_png([C2PA_CHUNK]))
+        self.video = base / "media" / "veo.mp4"
+        self.video.write_bytes(make_video())
+        self.audio = base / "media" / "music.wav"
+        self.audio.write_bytes(b"RIFF audio")
+        self.project = make_project(base, used=[str(self.png), str(self.video), str(self.audio)], unused=[])
+        self.dest = base / "out"
+        self.dest.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def collect(self, strip):
+        values = {"project": str(self.project), "destination": str(self.dest), "include_unused": True,
+                  "include_proxies": True, "strip_c2pa": strip, "files": None}
+        ctx = ListContext()
+        ProjectCollector().run(values, ctx)
+        return ctx, self.dest / "File di montaggio"
+
+    def test_copies_cleaned_originals_untouched(self):
+        ctx, copies = self.collect(strip=True)
+        self.assertEqual((copies / "title.png").read_bytes(), make_png())
+        self.assertNotIn(b"c2pa", (copies / "veo.mp4").read_bytes())
+        self.assertEqual((copies / "music.wav").read_bytes(), b"RIFF audio")
+        self.assertEqual(self.png.read_bytes(), make_png([C2PA_CHUNK]))   # originals unchanged
+        self.assertEqual(self.video.read_bytes(), make_video())
+        self.assertIn("Content Credentials removed from 2 copied files (the originals are unchanged).", ctx.lines)
+
+    def test_off_by_default_copies_as_they_are(self):
+        ctx, copies = self.collect(strip=False)
+        self.assertEqual((copies / "title.png").read_bytes(), make_png([C2PA_CHUNK]))
+        self.assertEqual((copies / "veo.mp4").read_bytes(), make_video())
 
 
 if __name__ == "__main__":

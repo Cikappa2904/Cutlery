@@ -9,7 +9,9 @@ Inside the chosen destination it creates exactly two things:
 
 - paths inside the project are NOT rewritten;
 - the original project and media are never touched;
-- if the destination already contains either of the two, nothing is copied.
+- if the destination already contains either of the two, nothing is copied;
+- optionally, Content Credentials (C2PA) are removed from the copied PNGs and
+  videos (only the copies: the originals stay as they are).
 
 Files with the same name get a number (clip_001.mov). Premiere cannot find
 those by itself: the log lists them so they can be relinked.
@@ -19,6 +21,7 @@ import shutil
 from pathlib import Path
 
 from core.base_tool import CheckOption, FileEntry, FileListOption, FileOption, FolderOption, Tool
+from core.c2pa import remove_in_place
 from core.i18n import tr
 from core.prproj import read_media
 from core.util import format_size
@@ -58,6 +61,7 @@ class ProjectCollector(Tool):
         FolderOption("destination", "collect.opt.destination", accepts_drop=False),
         CheckOption("include_unused", "collect.opt.unused", default=True),
         CheckOption("include_proxies", "collect.opt.proxies", default=True),
+        CheckOption("strip_c2pa", "collect.opt.strip_c2pa", default=False),
         FileListOption("files", "collect.opt.files"),
     ]
 
@@ -158,7 +162,7 @@ class ProjectCollector(Tool):
         shutil.copy2(project, project_copy)  # byte for byte, nothing inside is changed
         progress.add(project_size)
 
-        copied = errors = 0
+        copied = errors = c2pa_removed = 0
         try:
             for source in sorted(sources, key=lambda s: names[s].lower()):
                 target = media_folder / names[source]
@@ -177,6 +181,8 @@ class ProjectCollector(Tool):
                     ctx.log(tr("collect.copied_renamed", name=names[source], source=Path(source).name))
                 else:
                     ctx.log(tr("collect.copied", name=names[source]))
+                if values.get("strip_c2pa") and self._strip_c2pa(target, ctx):
+                    c2pa_removed += 1
         except Cancelled:
             ctx.log(tr("collect.stopped"))
             return
@@ -184,8 +190,22 @@ class ProjectCollector(Tool):
         self._log_renamed(sources, renamed, names, ctx)
         ctx.log("")
         ctx.log(tr("collect.done", n=copied, size=format_size(total_size), folder=destination))
+        if values.get("strip_c2pa"):
+            ctx.log(tr("collect.c2pa_done", n=c2pa_removed))
         if errors:
             ctx.log(tr("collect.done_errors", errors=errors))
+
+    def _strip_c2pa(self, copy: Path, ctx) -> bool:
+        """Removes C2PA from a copied file (never from the original).
+        A problem here is only reported: the copy itself is fine."""
+        try:
+            removed = remove_in_place(copy)
+        except (OSError, ValueError) as error:
+            ctx.log(tr("collect.c2pa_error", name=copy.name, error=error))
+            return False
+        if removed:
+            ctx.log(tr("collect.c2pa_removed", name=copy.name, chunks=", ".join(removed)))
+        return bool(removed)
 
     def _log_renamed(self, sources, renamed, names, ctx):
         if renamed:

@@ -40,8 +40,10 @@ comments, commit messages and README in English.
   offered only to alpha users.
 - `src/core/prproj.py` reads projects (gzip XML); `prproj_downgrade.py` converts to
   older versions (project versions: 46 = 2027, 45 = 2026, 43 = 2025).
-- `strip_c2pa`: PNG = drop C2PA chunks; MP4/MOV = the top-level C2PA `uuid` box
-  becomes a `free` box of the same size (nothing moves, offsets stay valid).
+- `src/core/c2pa.py`: removing C2PA, used by the `strip_c2pa` tool and by Project
+  Manager (on its copies only). PNG = drop the C2PA chunks; MP4/MOV = the top-level
+  C2PA `uuid` box becomes a `free` box of the same size (nothing moves, offsets
+  stay valid).
 
 ## Checking your work
 
