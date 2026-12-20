@@ -146,7 +146,6 @@
   "about.title": "About Cutlery",
   "about.version": "Version {version}",
   "about.version_dev": "Development version (run from the source code or a local build)",
-  "about.description": "A Swiss army knife for Premiere Pro editors: small tools for the jobs Premiere doesn't do by itself.",
   "about.author": "Author: {author}",
   "about.repository": "GitHub: {link}",
   "about.license": "License: {link}, free and open source",

@@ -146,7 +146,6 @@
   "about.title": "Informazioni su Cutlery",
   "about.version": "Versione {version}",
   "about.version_dev": "Versione di sviluppo (avviata dal codice sorgente o da una build locale)",
-  "about.description": "Un coltellino svizzero per chi monta con Premiere Pro: piccoli strumenti per i lavori che Premiere non fa da solo.",
   "about.author": "Autore: {author}",
   "about.repository": "GitHub: {link}",
   "about.license": "Licenza: {link}, libera e open source",

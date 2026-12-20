@@ -40,8 +40,6 @@ class AboutWindow(QDialog):
         font.setBold(True)
         name.setFont(font)
         version = QLabel(tr("about.version_dev") if VERSION == "dev" else tr("about.version", version=VERSION))
-        description = QLabel(tr("about.description"))
-        description.setWordWrap(True)
 
         details = QLabel("<br>".join([
             tr("about.author", author=link(AUTHOR_URL, AUTHOR)),
@@ -74,8 +72,6 @@ class AboutWindow(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(name)
         layout.addWidget(version)
-        layout.addSpacing(6)
-        layout.addWidget(description)
         layout.addSpacing(6)
         layout.addWidget(details)
         layout.addSpacing(6)
