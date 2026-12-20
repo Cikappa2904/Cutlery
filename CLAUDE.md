@@ -37,7 +37,8 @@ comments, commit messages and README in English.
   into it when building a release. Windows: the running exe is renamed to
   `.old.exe` and the new one started. macOS: the .dmg is mounted hidden, the app
   copied with `ditto` and swapped (old one: hidden `.Cutlery-old.app`). Alphas are
-  offered only to alpha users.
+  offered only to alpha users. The About window (`src/core/about_window.py`, button
+  under the tool list) has "Check for updates", which ends in the same question.
 - `src/core/prproj.py` reads projects (gzip XML); `prproj_downgrade.py` converts to
   older versions (project versions: 46 = 2027, 45 = 2026, 43 = 2025).
 - `src/core/c2pa.py`: removing C2PA, used by the `strip_c2pa` tool and by Project

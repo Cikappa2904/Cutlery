@@ -9,6 +9,7 @@
 
 When a new version is out, Cutlery asks at start whether to download it.
 It downloads the new version, replaces itself and reopens, on Windows and on macOS.
+To check right away, open **About** (under the tool list) and press **Check for updates**.
 
 ## First launch
 

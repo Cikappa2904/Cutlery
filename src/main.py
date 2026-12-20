@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from core import i18n, updater
+from core.about_window import AboutWindow
 from core.i18n import tr
 from core.log_window import LogWindow
 from core.progress_window import ProgressWindow
@@ -66,7 +67,7 @@ class MainWindow(QMainWindow):
         self.tool_list.setFixedWidth(210)
         self.tool_list.addItems([tr(tool.name_key) for tool in self.tools])
         left.addWidget(self.tool_list, 1)
-        left.addLayout(self.build_language_button())
+        left.addLayout(self.build_bottom_buttons())
         top.addLayout(left)
 
         self.panel_holder = QVBoxLayout()
@@ -84,7 +85,17 @@ class MainWindow(QMainWindow):
         else:
             self.panel_holder.addWidget(QLabel(tr("tools.none")))
 
-    def build_language_button(self) -> QHBoxLayout:
+    def build_bottom_buttons(self) -> QHBoxLayout:
+        """Under the tool list: the language button on the left, About on the right."""
+        about = QPushButton(tr("about.button"))
+        about.clicked.connect(self.show_about)
+        row = QHBoxLayout()
+        row.addWidget(self.build_language_button())
+        row.addStretch(1)
+        row.addWidget(about)
+        return row
+
+    def build_language_button(self) -> QToolButton:
         """One button with the current language's flag; clicking it opens
         a menu with every language (flag + name)."""
         current = i18n.current_language()
@@ -102,11 +113,10 @@ class MainWindow(QMainWindow):
                 font.setBold(True)
                 action.setFont(font)
         button.setMenu(menu)
+        return button
 
-        row = QHBoxLayout()
-        row.addWidget(button)
-        row.addStretch(1)
-        return row
+    def show_about(self):
+        AboutWindow(self, on_update_found=self.offer_update).exec()
 
     def show_tool(self, row: int):
         """Replaces the right panel with the options of the selected tool."""
@@ -301,6 +311,11 @@ class MainWindow(QMainWindow):
         self.update_checker = None
         if status != "ok" or update is None or self.worker:
             return  # no update, no connection, or a tool is working: ask next time
+        self.offer_update(update)
+
+    def offer_update(self, update):
+        """Asks whether to install `update` now (after the check at start, or
+        from the About window)."""
         question = QMessageBox(QMessageBox.Question, tr("update.title"),
                                tr("update.available", version=update.version, current=VERSION,
                                   size=format_size(update.file_size)), parent=self)

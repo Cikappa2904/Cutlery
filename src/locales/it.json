@@ -141,5 +141,20 @@
   "update.downloading": "Download di Cutlery {version}...",
   "update.installing": "Installazione di Cutlery {version}...",
   "update.failed": "L'aggiornamento non è riuscito. I dettagli sono nel log.",
-  "update.drag_to_applications": "Cutlery non può sostituirsi da solo dove si trova ora (è stato aperto dal .dmg o dai Download).\n\nNella finestra che si è aperta, trascina Cutlery in Applicazioni e scegli Sostituisci. Ora questa versione si chiude."
+  "update.drag_to_applications": "Cutlery non può sostituirsi da solo dove si trova ora (è stato aperto dal .dmg o dai Download).\n\nNella finestra che si è aperta, trascina Cutlery in Applicazioni e scegli Sostituisci. Ora questa versione si chiude.",
+  "about.button": "Informazioni",
+  "about.title": "Informazioni su Cutlery",
+  "about.version": "Versione {version}",
+  "about.version_dev": "Versione di sviluppo (avviata dal codice sorgente o da una build locale)",
+  "about.description": "Un coltellino svizzero per chi monta con Premiere Pro: piccoli strumenti per i lavori che Premiere non fa da solo.",
+  "about.author": "Autore: {author}",
+  "about.repository": "GitHub: {link}",
+  "about.license": "Licenza: {link}, libera e open source",
+  "about.disclaimer": "Non affiliato ad Adobe. Tieni una copia dei progetti e dei media prima di usare qualsiasi strumento.",
+  "about.check": "Controlla aggiornamenti",
+  "about.checking": "Controllo su GitHub...",
+  "about.up_to_date": "Hai già l'ultima versione.",
+  "about.check_failed": "Controllo non riuscito (niente connessione?). I dettagli sono nel log.",
+  "about.check_unavailable": "Le versioni di sviluppo non si aggiornano: scarica Cutlery dalla pagina GitHub.",
+  "about.close": "Chiudi"
 }

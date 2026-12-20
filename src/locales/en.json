@@ -141,5 +141,20 @@
   "update.downloading": "Downloading Cutlery {version}...",
   "update.installing": "Installing Cutlery {version}...",
   "update.failed": "The update did not work. The log has the details.",
-  "update.drag_to_applications": "Cutlery cannot replace itself where it is now (it was opened from the .dmg or from Downloads).\n\nIn the window that opened, drag Cutlery into Applications and choose Replace. This version will now close."
+  "update.drag_to_applications": "Cutlery cannot replace itself where it is now (it was opened from the .dmg or from Downloads).\n\nIn the window that opened, drag Cutlery into Applications and choose Replace. This version will now close.",
+  "about.button": "About",
+  "about.title": "About Cutlery",
+  "about.version": "Version {version}",
+  "about.version_dev": "Development version (run from the source code or a local build)",
+  "about.description": "A Swiss army knife for Premiere Pro editors: small tools for the jobs Premiere doesn't do by itself.",
+  "about.author": "Author: {author}",
+  "about.repository": "GitHub: {link}",
+  "about.license": "License: {link}, free and open source",
+  "about.disclaimer": "Not affiliated with Adobe. Keep a copy of your projects and media before using any tool on them.",
+  "about.check": "Check for updates",
+  "about.checking": "Checking GitHub...",
+  "about.up_to_date": "You have the latest version.",
+  "about.check_failed": "Could not check (no connection?). Details are in the log.",
+  "about.check_unavailable": "Development versions don't update: download Cutlery from the GitHub page.",
+  "about.close": "Close"
 }
