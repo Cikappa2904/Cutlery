@@ -1,6 +1,6 @@
-"""Tool: empty Premiere's media cache and peak files.
+"""Tool: empty Premiere's media cache and peak files, and After Effects' disk cache.
 
-Premiere rebuilds both by itself when it needs them, so emptying them only
+Premiere and After Effects rebuild them when needed, so emptying them only
 frees disk space (the next time a project opens, it takes a bit longer).
 
 Only the *contents* of these folders are deleted, never the folders themselves:
@@ -8,15 +8,18 @@ Only the *contents* of these folders are deleted, never the folders themselves:
     <cache location>/Media Cache Files   conformed audio and indexes (.cfa, .ims...)
     <cache location>/Media Cache         the database that lists them
     <cache location>/Peak Files          audio waveforms (.pek)
+    After Effects' cache folder          rendered previews, one folder per version
+        macOS:   ~/Library/Caches/Adobe/After Effects
+        Windows: %LOCALAPPDATA%/Temp/Adobe/After Effects
 
 The cache location is Adobe's standard one, or the folder chosen in
-Premiere > Preferences > Media Cache. Nothing outside those three folders is
-ever touched, whatever location is chosen. Close Premiere first: files it is
-using cannot be deleted.
+Premiere > Preferences > Media Cache. Nothing outside those folders is ever
+touched, whatever location is chosen. Close Premiere and After Effects first:
+files they are using cannot be deleted.
 """
 import os
-import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from core.base_tool import CheckOption, FolderOption, Tool
@@ -24,10 +27,11 @@ from core.i18n import tr
 from core.util import format_size
 
 # Names Premiere gives these folders, in every language
-FOLDERS_BY_OPTION = {
+PREMIERE_FOLDERS = {
     "media_cache": ("Media Cache Files", "Media Cache"),
     "peak_files": ("Peak Files",),
 }
+CACHE_OPTIONS = (*PREMIERE_FOLDERS, "after_effects")  # the checkboxes
 MAX_ERROR_LINES = 10  # with Premiere open, every file can fail: don't flood the log
 
 
@@ -39,18 +43,39 @@ def standard_cache_location() -> Path:
     return Path(roaming) / "Adobe" / "Common"
 
 
-def size_of(path: Path) -> int:
-    """Bytes of a file, or of everything inside a folder."""
-    if not path.is_dir() or path.is_symlink():
-        return path.lstat().st_size
-    return sum(file.lstat().st_size for file in path.rglob("*") if not file.is_dir())
+def after_effects_cache() -> Path:
+    """After Effects' disk cache (its default place), with one folder per version."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "Adobe" / "After Effects"
+    return Path(tempfile.gettempdir()) / "Adobe" / "After Effects"
 
 
-def delete(path: Path):
-    if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
-    else:
-        path.unlink()  # a link is removed, never what it points to
+def contents_of(folder: Path) -> tuple:
+    """Everything inside a folder, at any depth: (files, subfolders).
+    Links count as files: they are removed, never followed."""
+    files, subfolders = [], []
+    for parent, folder_names, file_names in os.walk(folder):
+        files += [Path(parent, name) for name in file_names]
+        for name in folder_names:
+            path = Path(parent, name)
+            (files if path.is_symlink() else subfolders).append(path)
+    return files, subfolders
+
+
+def size_of(file: Path) -> int:
+    try:
+        return file.lstat().st_size
+    except OSError:
+        return 0  # gone in the meantime
+
+
+def remove_empty(subfolders: list):
+    """Removes the subfolders left empty, the deepest first."""
+    for subfolder in sorted(subfolders, key=lambda path: len(path.parts), reverse=True):
+        try:
+            subfolder.rmdir()
+        except OSError:
+            pass  # still has a file that could not be deleted
 
 
 class CleanCache(Tool):
@@ -64,13 +89,14 @@ class CleanCache(Tool):
                      optional=True, accepts_drop=False),
         CheckOption("media_cache", "cache.opt.media_cache", default=True),
         CheckOption("peak_files", "cache.opt.peak_files", default=True),
+        CheckOption("after_effects", "cache.opt.after_effects", default=True),
     ]
 
     def validate(self, values):
-        if not values.get("media_cache") and not values.get("peak_files"):
+        if not any(values.get(key) for key in CACHE_OPTIONS):
             return tr("cache.err_nothing_ticked")
-        location = values.get("location")
-        if location and not Path(location).is_dir():
+        location = values.get("location")  # used only by Premiere's caches
+        if any(values.get(key) for key in PREMIERE_FOLDERS) and location and not Path(location).is_dir():
             return tr("cache.err_location")
         return None
 
@@ -79,46 +105,50 @@ class CleanCache(Tool):
         return "\n".join(str(folder) for folder in self.folders_of(key, values))
 
     def folders_of(self, key, values) -> list:
-        """The folders the checkbox `key` empties, in the chosen location."""
+        """The folders the checkbox `key` empties."""
+        if key == "after_effects":
+            return [after_effects_cache()]
         location = Path(values.get("location") or standard_cache_location())
-        return [location / name for name in FOLDERS_BY_OPTION.get(key, ())]
+        return [location / name for name in PREMIERE_FOLDERS.get(key, ())]
 
     def run(self, values, ctx):
-        folders = [folder for key in FOLDERS_BY_OPTION if values.get(key)
+        folders = [folder for key in CACHE_OPTIONS if values.get(key)
                    for folder in self.folders_of(key, values) if folder.is_dir()]
         if not folders:
-            location = values.get("location") or standard_cache_location()
-            ctx.log(tr("cache.nothing_found", location=location))
+            ctx.log(tr("cache.nothing_found"))
             return
 
-        # What will be deleted: everything directly inside each folder
-        items = []
+        files, subfolders = [], []
         for folder in folders:
-            contents = list(folder.iterdir())
+            folder_files, folder_subfolders = contents_of(folder)
             ctx.log(tr("cache.folder", folder=folder,
-                       size=format_size(sum(size_of(item) for item in contents))))
-            items += contents
-        if not items:
+                       size=format_size(sum(size_of(file) for file in folder_files))))
+            files += folder_files
+            subfolders += folder_subfolders
+        if not files and not subfolders:
             ctx.log(tr("cache.already_empty"))
             return
         if ctx.dry_run:
             ctx.log(tr("cache.preview_done"))
             return
 
+        # One file at a time: a cache can be 100 GB, so progress and Cancel must
+        # work, and a file in use must not stop the others from being deleted.
         freed = errors = 0
-        for done, item in enumerate(items, 1):
+        for done, file in enumerate(files, 1):
             if ctx.cancelled:
                 ctx.log(tr("cache.stopped"))
                 break
-            size = size_of(item)
+            size = size_of(file)
             try:
-                delete(item)
+                file.unlink()
                 freed += size
             except OSError as error:
                 errors += 1
                 if errors <= MAX_ERROR_LINES:
-                    ctx.log(tr("cache.error", path=item, error=error))
-            ctx.progress(done, len(items))
+                    ctx.log(tr("cache.error", path=file, error=error))
+            ctx.progress(done, len(files))
+        remove_empty(subfolders)
 
         ctx.log("")
         ctx.log(tr("cache.done", size=format_size(freed)))
