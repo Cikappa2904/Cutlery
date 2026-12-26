@@ -253,6 +253,8 @@ class MainWindow(QMainWindow):
         self.set_running(False)
         if self.pending_list_key and status == "ok" and self.form:
             self.form.set_file_list(self.pending_list_key, result or [])
+        elif not self.pending_list_key and self.form:
+            self.form.remove_missing_files()  # the tool may have deleted some
         self.pending_list_key = ""
         if status == "error":
             self.show_log()

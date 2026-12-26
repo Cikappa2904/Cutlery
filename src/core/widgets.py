@@ -177,8 +177,9 @@ class FileListField(QWidget):
 
     COL_NAME, COL_SIZE, COL_NOTE, COL_FOLDER = range(4)
 
-    def __init__(self, label: str, parent=None):
+    def __init__(self, label: str, hint: str, parent=None):
         super().__init__(parent)
+        self.hint = hint
         self.entries = None  # None = not analyzed yet
 
         self.analyze_button = QPushButton(tr("list.analyze"))
@@ -208,7 +209,7 @@ class FileListField(QWidget):
         self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.tree.setHorizontalScrollMode(QTreeWidget.ScrollPerPixel)
         self.tree.setColumnWidth(self.COL_NAME, 260)
-        self.tree.setMinimumHeight(180)
+        self.tree.setMinimumHeight(120)
         self.tree.itemChanged.connect(self.update_summary)
 
         layout = QVBoxLayout(self)
@@ -220,7 +221,7 @@ class FileListField(QWidget):
     def clear(self):
         self.entries = None
         self.tree.clear()
-        self.summary.setText(tr("list.hint"))
+        self.summary.setText(self.hint)
 
     def set_entries(self, entries: list, is_ticked):
         """is_ticked(entry) -> bool tells which rows start ticked."""
@@ -249,6 +250,16 @@ class FileListField(QWidget):
             ticked = entry.available and is_ticked(entry)
             item.setCheckState(self.COL_NAME, Qt.Checked if ticked else Qt.Unchecked)
         self.tree.blockSignals(False)
+        self.update_summary()
+
+    def remove_missing(self):
+        """Drops the rows whose file no longer exists (e.g. the tool deleted it).
+        The other rows keep their ticks."""
+        for item in self._items():
+            entry = item.data(self.COL_NAME, Qt.UserRole)
+            if entry.available and not Path(entry.path).exists():
+                self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(item))
+                self.entries.remove(entry)
         self.update_summary()
 
     def set_all(self, checked: bool):
@@ -303,14 +314,14 @@ class OptionsForm(QWidget):
                                   file_filter=opt.file_filter if is_file else "",
                                   placeholder=tr("opt.optional") if optional else "")
                 field.set_value(values.get(opt.key, opt.default))
-                field.changed.connect(self._on_path_changed)
+                field.changed.connect(lambda k=opt.key: self._on_path_changed(k))
                 layout.addRow(tr(opt.label_key), field)
             elif isinstance(opt, CheckOption):
                 field = QCheckBox(tr(opt.label_key))
                 # macOS sizes the box for its small square and cuts the bottom of the text
                 field.setMinimumHeight(field.fontMetrics().height() + 6)
                 field.setChecked(bool(values.get(opt.key, opt.default)))
-                field.toggled.connect(self._on_choice_changed)
+                field.toggled.connect(lambda _, k=opt.key: self._on_choice_changed(k))
                 layout.addRow(field)  # whole row, aligned left like the labels
             elif isinstance(opt, ChoiceOption):
                 field = QComboBox()
@@ -318,10 +329,10 @@ class OptionsForm(QWidget):
                     field.addItem(tr(label_key), value)
                 index = field.findData(values.get(opt.key, opt.default))
                 field.setCurrentIndex(max(index, 0))
-                field.currentIndexChanged.connect(self._on_choice_changed)
+                field.currentIndexChanged.connect(lambda _, k=opt.key: self._on_choice_changed(k))
                 layout.addRow(tr(opt.label_key), field)
             elif isinstance(opt, FileListOption):
-                field = FileListField(tr(opt.label_key))
+                field = FileListField(tr(opt.label_key), tr(opt.hint_key))
                 field.analyze_requested.connect(lambda k=opt.key: self.analyze_requested.emit(k))
                 outer.addWidget(field, 1)
             else:
@@ -352,18 +363,26 @@ class OptionsForm(QWidget):
     def _lists(self):
         return [f for f in self.fields.values() if isinstance(f, FileListField)]
 
-    def _on_path_changed(self):
+    def _lists_affected_by(self, key: str):
+        return [self.fields[opt.key] for opt in self.options if isinstance(opt, FileListOption)
+                and (not opt.affected_by or key in opt.affected_by)]
+
+    def remove_missing_files(self):
+        for file_list in self._lists():
+            file_list.remove_missing()
+
+    def _on_path_changed(self, key: str):
         # A different file or folder makes the analysis out of date.
         self._refresh_notes()
-        for file_list in self._lists():
+        for file_list in self._lists_affected_by(key):
             file_list.clear()
 
-    def _on_choice_changed(self, *_):
+    def _on_choice_changed(self, key: str):
         # A checkbox or choice only changes which rows are shown and ticked.
         self._refresh_notes()
         self._update_visibility()
         values = self.values()
-        for file_list in self._lists():
+        for file_list in self._lists_affected_by(key):
             if file_list.entries is not None:
                 file_list.update_ticks(lambda entry: self.tool.is_selected(entry, values))
 

@@ -75,6 +75,8 @@ class FileListOption:
     key: str
     label_key: str
     depends_on: str = ""
+    hint_key: str = "list.hint"  # text shown before Analyze: says what happens without it
+    affected_by: tuple = ()      # options that reset the list when changed; empty = all of them
 
 
 @dataclass
