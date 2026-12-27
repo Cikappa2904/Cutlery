@@ -1,15 +1,18 @@
 """Tool: collect a Premiere project and its media.
 
 A replacement for Premiere's Project Manager that never modifies anything.
-Inside the chosen destination it creates exactly two things:
+Inside the chosen destination it creates only these things:
 
     Destination/
     ├── File di montaggio/     all the media, in one folder
+    ├── <Project> Masks/       the project's masks (only if it has any)
     └── <Project>.prproj       the project, copied as it is
 
 - paths inside the project are NOT rewritten;
 - the original project and media are never touched;
-- if the destination already contains either of the two, nothing is copied;
+- if the destination already contains any of them, nothing is copied;
+- masks are always copied, all of them: Premiere keeps them as .prmf files in
+  "<Project> Masks" next to the project, so folder and file names stay the same;
 - optionally, Content Credentials (C2PA) are removed from the copied PNGs and
   videos (only the copies: the originals stay as they are).
 
@@ -23,7 +26,7 @@ from pathlib import Path
 from core.base_tool import CheckOption, FileEntry, FileListOption, FileOption, FolderOption, Tool
 from core.c2pa import remove_in_place
 from core.i18n import tr
-from core.prproj import read_media
+from core.prproj import masks_folder, read_media
 from core.util import format_size
 
 CHUNK_SIZE = 8 * 1024 * 1024  # copy in 8 MB pieces, so Cancel and progress stay responsive
@@ -48,6 +51,11 @@ def plan_names(paths: list) -> dict:
         taken.add(name.lower())
         names[path] = name
     return names
+
+
+def find_masks(project: Path) -> list:
+    """All files in the project's masks folder; empty when there is no folder."""
+    return sorted(path for path in masks_folder(project).rglob("*") if path.is_file())
 
 
 class ProjectCollector(Tool):
@@ -136,7 +144,9 @@ class ProjectCollector(Tool):
         names = plan_names(sources)
         renamed = {source for source in sources if names[source] != Path(source).name}
         project_size = project.stat().st_size
-        total_size = sum(sizes.values()) + project_size
+        masks = find_masks(project)
+        masks_size = sum(mask.stat().st_size for mask in masks)
+        total_size = sum(sizes.values()) + masks_size + project_size
         free_space = shutil.disk_usage(destination).free
         media_folder = destination / MEDIA_FOLDER
         project_copy = destination / project.name
@@ -144,6 +154,9 @@ class ProjectCollector(Tool):
         ctx.log(tr("collect.destination", project=project_copy, media=media_folder))
         ctx.log(tr("collect.plan", n=len(sources), size=format_size(total_size),
                    free=format_size(free_space)))
+        if masks:
+            ctx.log(tr("collect.masks_plan", n=len(masks), size=format_size(masks_size),
+                       folder=masks_folder(project).name))
         if total_size > free_space:
             ctx.log(tr("collect.no_space", size=format_size(total_size), free=format_size(free_space)))
             return
@@ -164,12 +177,12 @@ class ProjectCollector(Tool):
 
         copied = errors = c2pa_removed = 0
         try:
+            masks_copied = self._copy_masks(project, masks, destination, ctx, progress)
+            errors += len(masks) - masks_copied
             for source in sorted(sources, key=lambda s: names[s].lower()):
                 target = media_folder / names[source]
                 try:
                     _copy_file(Path(source), target, ctx, progress)
-                    if target.stat().st_size != sizes[source]:
-                        raise OSError(tr("collect.size_mismatch"))
                 except Cancelled:
                     raise
                 except Exception as error:
@@ -190,10 +203,29 @@ class ProjectCollector(Tool):
         self._log_renamed(sources, renamed, names, ctx)
         ctx.log("")
         ctx.log(tr("collect.done", n=copied, size=format_size(total_size), folder=destination))
+        if masks:
+            ctx.log(tr("collect.masks_done", n=masks_copied))
         if values.get("strip_c2pa"):
             ctx.log(tr("collect.c2pa_done", n=c2pa_removed))
         if errors:
             ctx.log(tr("collect.done_errors", errors=errors))
+
+    def _copy_masks(self, project: Path, masks: list, destination: Path, ctx, progress) -> int:
+        """Copies the masks next to the project copy. Returns how many were copied."""
+        source_folder = masks_folder(project)
+        copied = 0
+        for mask in masks:
+            target = destination / source_folder.name / mask.relative_to(source_folder)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                _copy_file(mask, target, ctx, progress)
+            except Cancelled:
+                raise
+            except Exception as error:
+                ctx.log(tr("collect.error", source=mask, error=error))
+                continue
+            copied += 1
+        return copied
 
     def _strip_c2pa(self, copy: Path, ctx) -> bool:
         """Removes C2PA from a copied file (never from the original).
@@ -217,7 +249,10 @@ class ProjectCollector(Tool):
 
     def _conflict(self, destination: Path, project: Path):
         """Error message if the destination already holds what we would create."""
-        for existing in (destination / MEDIA_FOLDER, destination / project.name):
+        created = [destination / MEDIA_FOLDER, destination / project.name]
+        if find_masks(project):
+            created.append(destination / masks_folder(project).name)
+        for existing in created:
             if existing.exists():
                 return tr("collect.err_exists", name=existing.name)
         return None
@@ -250,6 +285,8 @@ def _copy_file(source: Path, target: Path, ctx, progress: _ByteProgress):
                     raise Cancelled()
                 target_file.write(chunk)
                 progress.add(len(chunk))
+        if target.stat().st_size != source.stat().st_size:
+            raise OSError(tr("collect.size_mismatch"))
         shutil.copystat(source, target)
     except BaseException:
         target.unlink(missing_ok=True)  # never leave half-copied files behind

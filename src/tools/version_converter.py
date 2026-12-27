@@ -8,6 +8,7 @@ from pathlib import Path
 
 from core.base_tool import ChoiceOption, FileOption, FolderOption, Tool
 from core.i18n import tr
+from core.prproj import masks_folder
 from core.prproj_downgrade import RELEASES, ConversionError, downgrade, read_version, release_name
 from core.util import unused_path
 
@@ -54,7 +55,7 @@ class VersionConverter(Tool):
         ctx.log(tr("convert.target", release=release_name(target), version=target))
         if result.fields_added:
             ctx.log(tr("convert.fields", params=result.params_fixed, fields=result.fields_added))
-        masks = project.with_name(f"{project.stem} Masks")
+        masks = masks_folder(project)
         if masks.is_dir():
             ctx.log(tr("convert.masks", folder=masks.name))
         ctx.log("")

@@ -16,6 +16,8 @@ Adobe does not document the format. These notes come from real projects:
   A nested sequence is VideoClip -> VideoSequenceSource -> Sequence.
 - A MasterClip lists every clip made from a source file, so walking through
   it would make every imported file look "used": the walk stops there.
+- Object Masks are .prmf files (binary) in a "<Project> Masks" folder next to
+  the project, created as soon as a mask is tracked, even before saving.
 - Proxies: not verified yet on a project that uses them. Media reached from
   any element whose name contains "Proxy" are marked as proxies.
 """
@@ -30,6 +32,8 @@ ABSOLUTE_PATH = re.compile(r"^([A-Za-z]:[\\/]|\\\\|/)")
 REF_ATTRIBUTES = ("ObjectRef", "ObjectURef")
 STOP_AT = {"MasterClip", "ClipProjectItem", "BinProjectItem", "RootProjectItem",
            "Project", "ProjectSettings"}
+
+MASKS_SUFFIX = " Masks"  # Premiere's own name for the folder: "<Project> Masks"
 
 
 @dataclass
@@ -85,6 +89,11 @@ class ProjectGraph:
                 if target.tag not in STOP_AT and id(target) not in seen:
                     to_visit.append(target)
         return seen
+
+
+def masks_folder(project: Path) -> Path:
+    """Where Premiere keeps the masks of this project (it may not exist)."""
+    return project.with_name(project.stem + MASKS_SUFFIX)
 
 
 def _text(element, tag):

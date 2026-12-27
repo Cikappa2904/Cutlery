@@ -157,6 +157,37 @@ class ProjectTest(unittest.TestCase):
         names = sorted(p.name for p in (self.dest / "File di montaggio").iterdir())
         self.assertEqual(names, ["sfx.wav"])
 
+    def make_masks(self) -> dict:
+        """Masks folder as Premiere makes it. Returns {file name: content}."""
+        folder = self.project.with_name("My Edit Masks")
+        folder.mkdir()
+        masks = {"403e6310.prmf": b"prmf-one", "da278c3a.prmf": b"prmf-two"}
+        for name, content in masks.items():
+            (folder / name).write_bytes(content)
+        return masks
+
+    def test_masks_are_copied_next_to_the_project(self):
+        masks = self.make_masks()
+        # masks do not depend on which media are ticked
+        ProjectCollector().run(self.values(files=[str(self.sfx)]), ListContext())
+        self.assertEqual(sorted(p.name for p in self.dest.iterdir()),
+                         ["File di montaggio", "My Edit Masks", "My Edit.prproj"])
+        copies = {p.name: p.read_bytes() for p in (self.dest / "My Edit Masks").iterdir()}
+        self.assertEqual(copies, masks)
+
+    def test_masks_preview_copies_nothing(self):
+        self.make_masks()
+        ctx = ListContext(dry_run=True)
+        ProjectCollector().run(self.values(), ctx)
+        self.assertEqual(list(self.dest.iterdir()), [])
+        self.assertTrue(any("My Edit Masks" in line for line in ctx.lines))
+
+    def test_refuses_when_masks_folder_is_taken(self):
+        (self.dest / "My Edit Masks").mkdir()
+        self.assertIsNone(ProjectCollector().validate(self.values()))  # no masks to copy: no conflict
+        self.make_masks()
+        self.assertIn("My Edit Masks", ProjectCollector().validate(self.values()))
+
 
 if __name__ == "__main__":
     unittest.main()
