@@ -26,7 +26,7 @@ from core.base_tool import CheckOption, ChoiceOption, FileOption, FolderOption, 
 from core.c2pa import CLEANABLE_EXTENSIONS, blank_boxes, clean_png, find_c2pa_boxes
 from core.i18n import tr
 from core.prproj import read_media
-from core.util import format_size, unused_path
+from core.util import copy_with_info, format_size, unused_path
 
 # Names kept from the original script, so existing backups look the same.
 BACKUP_FOLDER_SUFFIX = "_originali_c2pa"
@@ -177,7 +177,8 @@ class StripC2PA(Tool):
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup = unused_path(backup_dir / f"{path.stem}{BACKUP_FILE_SUFFIX}{path.suffix}", separator="_")
         try:
-            shutil.move(str(path), str(backup))
+            # on another drive, move = copy + delete: the copy is done by copy_with_info
+            shutil.move(str(path), str(backup), copy_function=copy_with_info)
         except Exception:
             tmp.unlink(missing_ok=True)
             raise

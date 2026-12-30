@@ -5,10 +5,12 @@ Sequence -> TrackGroup -> Track -> TrackItem -> SubClip -> VideoClip ->
 VideoMediaSource -> Media, plus a bin item whose file is not in any sequence.
 """
 import src_path  # noqa: F401  (makes ../src importable)
+import errno
 import gzip
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from core import i18n
 from core.base_tool import RunContext
@@ -135,6 +137,18 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(self.project.read_bytes(), self.original_project)
         sizes = sorted((media / n).stat().st_size for n in ("shot.mov", "shot_001.mov"))
         self.assertEqual(sizes, [2000, 3000])
+
+    def test_destination_that_refuses_dates_and_permissions(self):
+        """Network drives on macOS: the content is written, copystat fails with EINVAL."""
+        masks = self.make_masks()
+        ctx = ListContext()
+        with mock.patch("shutil.copystat", side_effect=OSError(errno.EINVAL, "Invalid argument")):
+            ProjectCollector().run(self.values(), ctx)
+        self.assertEqual((self.dest / "My Edit.prproj").read_bytes(), self.original_project)
+        media = self.dest / "File di montaggio"
+        self.assertEqual(sorted(p.name for p in media.iterdir()), ["sfx.wav", "shot.mov", "shot_001.mov"])
+        self.assertEqual(len(list((self.dest / "My Edit Masks").iterdir())), len(masks))
+        self.assertFalse(any("Invalid argument" in line for line in ctx.lines))
 
     def test_exclude_unused(self):
         ProjectCollector().run(self.values(include_unused=False), ListContext())

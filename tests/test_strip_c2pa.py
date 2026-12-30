@@ -1,10 +1,12 @@
 """Tests for the strip_c2pa tool. Run with:  python -m unittest discover tests"""
 import src_path  # noqa: F401  (makes ../src importable)
+import errno
 import struct
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 from core import i18n
 from core.base_tool import RunContext
@@ -97,6 +99,20 @@ class ToolRunTest(unittest.TestCase):
         backup = self.backup_root / "sub" / "shot_originale.png"
         self.assertEqual(backup.read_bytes(), original)
         self.assertEqual(self.clean.read_bytes(), make_png())
+
+    def test_backup_on_a_network_drive(self):
+        """Another drive (rename impossible) that refuses dates and permissions, as on macOS."""
+        originals = {p.read_bytes() for p in self.folder.rglob("*.png")}
+        with mock.patch("os.rename", side_effect=OSError(errno.EXDEV, "Cross-device link")), \
+                mock.patch("shutil.copystat", side_effect=OSError(errno.EINVAL, "Invalid argument")):
+            ctx = self.run_tool()
+        backups = list(self.folder.parent.glob("*_originali_c2pa/**/*.png"))
+        self.assertTrue(backups)
+        for backup in backups:
+            self.assertIn(backup.read_bytes(), originals)
+        for image in self.folder.rglob("*.png"):
+            self.assertEqual(clean_png(image.read_bytes())[1], [])  # no C2PA left
+        self.assertEqual(list(self.folder.rglob("*.c2pa_tmp")), [])
 
     def test_clean_without_backup(self):
         self.run_tool(backup=False)

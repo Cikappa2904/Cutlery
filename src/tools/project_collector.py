@@ -27,7 +27,7 @@ from core.base_tool import CheckOption, FileEntry, FileListOption, FileOption, F
 from core.c2pa import remove_in_place
 from core.i18n import tr
 from core.prproj import masks_folder, read_media
-from core.util import format_size
+from core.util import copy_file_info, copy_with_info, format_size
 
 CHUNK_SIZE = 8 * 1024 * 1024  # copy in 8 MB pieces, so Cancel and progress stay responsive
 MEDIA_FOLDER = "File di montaggio"  # same name in every language: it is the team's convention
@@ -172,7 +172,7 @@ class ProjectCollector(Tool):
 
         progress = _ByteProgress(total_size, ctx)
         media_folder.mkdir()
-        shutil.copy2(project, project_copy)  # byte for byte, nothing inside is changed
+        copy_with_info(project, project_copy)  # byte for byte, nothing inside is changed
         progress.add(project_size)
 
         copied = errors = c2pa_removed = 0
@@ -287,7 +287,7 @@ def _copy_file(source: Path, target: Path, ctx, progress: _ByteProgress):
                 progress.add(len(chunk))
         if target.stat().st_size != source.stat().st_size:
             raise OSError(tr("collect.size_mismatch"))
-        shutil.copystat(source, target)
     except BaseException:
         target.unlink(missing_ok=True)  # never leave half-copied files behind
         raise
+    copy_file_info(source, target)
